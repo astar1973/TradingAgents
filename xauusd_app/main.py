@@ -203,8 +203,8 @@ def store():
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_review_page():
-    # The page contains no order data or credentials. Every review POST is
-    # independently protected by the X-Admin-Key check in the commerce API.
+    # This page is only a form; it never exposes order listings or customer data.
+    # Every state-changing review request still requires X-Admin-Key in the API.
     with open("xauusd_app/static/admin.html", encoding="utf-8") as f:
         return f.read()
 
