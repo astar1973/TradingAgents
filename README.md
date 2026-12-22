@@ -1,143 +1,77 @@
-<p align="center">
-  <a href="https://tauric.ai/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/tauric-logo-dark.svg">
-      <img src="assets/tauric-logo.svg" alt="Tauric Research" width="60%">
-    </picture>
-  </a>
-</p>
+# ASTAR XAUUSD AI Analyst
 
-<p align="center">
-  <a href="https://arxiv.org/abs/2412.20138"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-2412.20138-B31B1B?logo=arxiv"/></a>
-  <a href="https://x.com/TauricResearch"><img alt="X" src="https://img.shields.io/badge/X-TauricResearch-white?logo=x&amp;logoColor=white"/></a>
-  <a href="https://github.com/TauricResearch/"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-TauricResearch-14C290?logo=github&amp;logoColor=white"/></a>
-  <a href="https://www.youtube.com/@TauricResearch"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-TauricResearch-FF0000?logo=youtube&amp;logoColor=white"/></a>
-  <a href="https://tauric.ai/"><img alt="Website" src="https://img.shields.io/badge/Website-tauric.ai-14C290?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIi8+PHBhdGggZD0iTTIgMTJoMjBNMTIgMmExNSAxNSAwIDAgMSAwIDIwTTEyIDJhMTUgMTUgMCAwIDAgMCAyMCIvPjwvc3ZnPg=="/></a>
-</p>
+A browser-based, analysis-only dashboard for Gold (XAUUSD). The hosted app provides multi-timeframe market context and technical-analysis overlays. It does **not** place trades or manage brokerage accounts.
 
-<p align="center">
-  <a href="https://tauric.ai/"><img alt="TradingAgents #1 Repository of the Day" src="https://trendshift.io/api/badge/repositories/16192" width="250" height="55"/></a>
-</p>
+## Open the product
 
-<p align="center">
-  <a href="https://tauricresearch.github.io/TradingAgents/">English</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/de/">Deutsch</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/es/">Español</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/fr/">français</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ja/">日本語</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ko/">한국어</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/pt/">Português</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ru/">Русский</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/zh/">中文</a>
-</p>
+- **Store and subscription page:** https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/store
+- **Analyst dashboard:** https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/static/index.html
+- **Service health:** https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/health
 
-<h1 align="center">TradingAgents: Towards Agentic Finance Research</h1>
+The interface supports English, Persian, Arabic and Turkish.
 
-<p align="center">
-  <img src="assets/demo.gif" alt="TradingAgents researching a question in the terminal" width="100%">
-</p>
+## Subscription plans
 
-## Quick start
+| Plan | Price | Access period |
+| --- | ---: | ---: |
+| Monthly | USD 19 | 30 days |
+| Quarterly | USD 49 | 90 days |
 
-**1. Get an API key**
+**Important:** Public checkout is currently disabled while payment verification and operational checks are completed. Do not send funds to any wallet based on this repository or an old screenshot. A transaction is not considered paid until an authorized administrator verifies it.
 
-- Sign up at [Tauric Research](https://tauric.ai/signup).
-- Create your [Tauric API key](https://tauric.ai/settings/api-keys).
+## Analysis features
 
-**2. Install**
+- XAUUSD chart intervals: 1m, 5m, 15m and 1h.
+- EMA 20 / EMA 50, RSI 14 and ATR 14.
+- Confirmed swing highs/lows and HH / HL / LH / LL market-structure labels.
+- BOS / CHOCH and heuristic liquidity-sweep markers.
+- Candle-based Fair Value Gap (FVG) and Order Block candidates.
+- Multi-timeframe context and feed freshness information.
+
+These are rule-based technical-analysis calculations, not a proven trading edge. FVG, order-block and liquidity-sweep markers are heuristics; they are not exchange order-book or institutional order-flow data. No verified win rate or live-trading performance is claimed.
+
+## Data and limitations
+
+The application uses third-party reference market feeds (Biquote primary, Yahoo Finance fallback). These prices may differ from a broker's XAUUSD quote, spread and candle construction, including Trendo/TrendX. Check the broker's own chart before making any trading decision. Feed source, candle timestamp and freshness should be checked before interpreting a chart.
+
+The product is an analysis dashboard only. It does not execute orders, connect to a broker account, or guarantee a trading result. It must not be used as the sole basis for a financial decision.
+
+## Deployment
+
+- Hosting: Railway
+- Application: FastAPI / Python
+- Database: Railway PostgreSQL
+- Repository branch: `xauusd-commerce`
+- Production service: `xauusd-ai-analyst`
+
+Useful endpoints:
+
+- `GET /health`
+- `GET /api/market?interval=1m|5m|15m|1h`
+- `GET /api/multi-timeframe`
+- `GET /api/status`
+- `GET /store`
+
+## Local development
+
+Requires Python 3.11+.
 
 ```bash
-curl -fsSL https://tauric.ai/tradingagents/install.sh | sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn xauusd_app.main:app --reload --port 8080
 ```
 
-Or with npm: `npm i -g @tauric/tradingagents`
+## Operations and security
 
-**3. Run**
+- Keep `PAYMENTS_ENABLED=false` until the full payment flow has been tested and approved.
+- Keep `AUTH_SECRET` and `ADMIN_API_KEY` private. Never commit secrets, seed phrases or private keys.
+- Use only verified wallet addresses and confirm the exact network before accepting any payment.
+- Current transaction review is administrator-mediated; it is **not automatic on-chain verification**.
+- Before public sales, publish accurate seller/jurisdiction details, Terms, Privacy and Refund policies, and confirm applicable payment-provider and advertising rules.
+- The GitHub repository is public. Anyone can inspect and copy the source subject to the repository's license. Do not treat this public branch as a private distribution channel.
 
-```bash
-tradingagents
-```
+## Project status
 
-Start your agentic finance research with Tauric!
-
-## Models
-
-| Provider                                        | Needs                                      |
-| ----------------------------------------------- | ------------------------------------------ |
-| Tauric AI                                       | [Tauric API key](https://tauric.ai/signup) |
-| OpenAI, Anthropic, Google, DeepSeek, OpenRouter | their API key                              |
-| Self-hosted models (vLLM, Ollama)               | its address and model                      |
-| AI subscriptions (ChatGPT)                      | `tradingagents login chatgpt`              |
-
-With another provider, `/login` adds a Tauric API key for filings, statements and news. See
-[docs/models.md](docs/models.md).
-
-## Usage
-
-Type a question and press Enter. Every figure in the answer is marked with its source, and a numbered list of
-sources follows.
-
-| Command   | Does                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `/`       | Open the commands                                                |
-| `/model`  | Choose the model and how hard it reasons                         |
-| `/resume` | Resume an earlier session                                        |
-| `/export` | Save the last answer as a PDF report, or the session as Markdown |
-| `/copy`   | Copy the last answer                                             |
-| `/help`   | List every command and key                                       |
-
-Shift+Tab switches to plan mode, where the agent proposes a research plan first.
-
-## Architecture
-
-<p align="center">
-  <img src="assets/taxonomy.svg" alt="What TradingAgents can call on: the main agent's tools, its data and compute tools, its agents and its skills" width="100%">
-</p>
-
-## Agents and skills
-
-The main agent plans the research, reads what the question needs with its data tools, and works the numbers
-with its compute tools. For depth, it briefs specialist agents, each in its own context:
-
-| Agent           | Covers                                                                           |
-| --------------- | -------------------------------------------------------------------------------- |
-| Equity Research | a company's statements, filings, estimates, valuation, ownership and news        |
-| Macro Strategy  | growth, inflation, rates and the yield curve, credit, sectors, cross-asset moves |
-| Quant Research  | returns, volatility, drawdowns, correlation and beta, technical indicators       |
-| Risk Analysis   | what could make a position lose, and what would show it early                    |
-
-For a known kind of research it follows a skill:
-
-| Area      | Skills                                                                                 |
-| --------- | -------------------------------------------------------------------------------------- |
-| Companies | company snapshot, earnings preview and review, filing review, full analysis            |
-| Valuation | DCF, relative valuation, scenario analysis                                             |
-| Markets   | macro outlook, market brief, performance comparison, sector review, technical analysis |
-| Risk      | portfolio review, risk assessment, thesis review                                       |
-
-You can add your own agents and skills as Markdown files ([docs/usage.md](docs/usage.md)). TradingAgents researches
-and answers; it does not place trades.
-
-## Documentation
-
-- [Install](docs/install.md): the installer, npm, release files and updates.
-- [Usage](docs/usage.md): the terminal, one-off questions, sessions, agents and skills, sources, sync and limits.
-- [Models](docs/models.md): providers, keys, reasoning and OpenAI-compatible servers.
-- [Configuration](docs/configuration.md): files and environment variables.
-
-To report an issue or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a security problem, [SECURITY.md](SECURITY.md).
-
-## Citation
-
-```bibtex
-@article{xiao2024tradingagents,
-  title={TradingAgents: Multi-agents LLM financial trading framework},
-  author={Xiao, Yijia and Sun, Edward and Luo, Di and Wang, Wei},
-  journal={arXiv preprint arXiv:2412.20138},
-  year={2024}
-}
-```
-
-## License
-
-Apache-2.0. See [LICENSE](LICENSE).
+The production web service and PostgreSQL service were online at the last infrastructure check. The latest recorded Build and XAUUSD test workflows passed. This does not replace end-to-end testing of registration, subscription expiry, payment review, backups, and customer support before commercial launch.
