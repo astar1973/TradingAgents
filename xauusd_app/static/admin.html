@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASTAR XAUUSD · Payment review</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#142238;--line:#2b3b52;--gold:#e4b85d;--muted:#a9b6c8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef3fb;font:15px/1.6 Arial,sans-serif}
+main{max-width:760px;margin:32px auto;padding:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+h1{color:var(--gold);font-size:25px;margin-top:0}.muted{color:var(--muted)}label{display:block;font-weight:600;margin:14px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;background:#0d1728;color:#fff;font:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}button{margin-top:20px;padding:13px 20px;border:0;border-radius:9px;background:var(--gold);color:#161b22;font-weight:700;cursor:pointer}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:16px;padding:12px;border-radius:8px;background:#0d1728}
+.warning{border-left:3px solid var(--gold);padding:10px 14px;background:#1a2535}
+@media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:10px}.card{padding:17px}}
+</style>
+</head>
+<body><main><section class="card">
+<h1>ASTAR XAUUSD · Payment review</h1>
+<p class="warning">Administrator tool. Review the transaction directly on the correct public block explorer before approving. Confirm the recipient, asset, network, exact amount and final confirmations. Never approve from a screenshot alone.</p>
+<label for="key">Admin API key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your private admin key">
+<label for="order">Order ID</label><input id="order" autocomplete="off" placeholder="Order UUID">
+<div class="grid">
+<div><label for="asset">Asset</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div>
+<div><label for="network">Network</label><select id="network"><option>TRC20</option><option>BEP20</option><option>ERC20</option><option>TRON</option><option>ETHEREUM</option><option>BSC</option></select></div>
+</div>
+<div class="grid">
+<div><label for="amount">Amount received (exact)</label><input id="amount" inputmode="decimal" placeholder="Must exactly match order"></div>
+<div><label for="confirmations">Confirmations</label><input id="confirmations" type="number" min="1" max="100000" value="12"></div>
+</div>
+<label><input id="recipient" type="checkbox" style="width:auto;margin-right:8px"> I independently confirmed the exact recipient wallet on the correct network</label>
+<label for="explorer">Public block explorer transaction URL</label><input id="explorer" type="url" placeholder="https://.../tx/...">
+<label for="note">Review note</label><textarea id="note" rows="3" placeholder="Record what you checked on-chain"></textarea>
+<button id="submit" type="button">Verify payment and activate subscription</button>
+<div id="result" class="muted" role="status">No payment has been reviewed.</div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+$("submit").addEventListener("click",async()=>{
+ const order=$("order").value.trim(),key=$("key").value;
+ if(!key||!order){$("result").textContent="Admin key and Order ID are required.";return;}
+ if(!$("recipient").checked){$("result").textContent="Confirm the recipient on-chain before continuing.";return;}
+ const body={asset:$("asset").value,network:$("network").value,amount_received:$("amount").value.trim(),confirmations:Number($("confirmations").value),recipient_matches:true,explorer_url:$("explorer").value.trim(),review_note:$("note").value.trim()};
+ $("submit").disabled=true;$("result").textContent="Submitting review...";
+ try{
+  const response=await fetch("/api/commerce/admin/orders/"+encodeURIComponent(order)+"/verify",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify(body)});
+  const data=await response.json();
+  $("result").textContent=response.ok?JSON.stringify(data,null,2):"Review rejected ("+response.status+"): "+(data.detail||"Unknown error");
+ }catch(error){$("result").textContent="Request failed: "+error.message;}
+ finally{$("submit").disabled=false;}
+});
+</script></body></html>
