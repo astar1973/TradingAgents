@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خرید ASTAR XAUUSD AI</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--muted:#91a0b7;--line:#24334a;--gold:#e7bd62;--green:#32c48d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8eef8;font-family:Tahoma,Arial,sans-serif}.wrap{max-width:760px;margin:36px auto;padding:18px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0}h1{color:var(--gold);font-size:24px}h2{font-size:17px}.muted{color:var(--muted);font-size:13px;line-height:2}label{display:block;margin:12px 0 6px;color:var(--muted);font-size:13px}input,select,button{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:#1b2a40;color:#fff;font:inherit}button{background:#806326;border:0;cursor:pointer;margin-top:12px;font-weight:bold}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hidden{display:none}.notice{padding:12px;border:1px solid #806326;border-radius:10px;line-height:1.9;font-size:13px}.result{overflow-wrap:anywhere;line-height:2}.good{color:var(--green)}@media(max-width:600px){.row{grid-template-columns:1fr}.wrap{margin:12px auto}}
+</style></head><body><main class="wrap">
+<h1>ASTAR XAUUSD AI Analyst</h1><p class="muted">دسترسی آنلاین به داشبورد تحلیل تکنیکال طلا · قیمت اولیه: ۱۰۰ دلار · بدون اجرای خودکار معامله</p>
+<section class="card"><h2>۱. حساب کاربری</h2><label>ایمیل</label><input id="email" type="email" autocomplete="email" placeholder="name@example.com"><label>رمز عبور (حداقل ۱۲ کاراکتر)</label><input id="password" type="password" autocomplete="current-password"><div class="row"><button id="register">ایجاد حساب</button><button id="login">ورود</button></div><p class="muted" id="authmsg"></p></section>
+<section class="card hidden" id="buy"><h2>۲. انتخاب روش پرداخت</h2><div class="notice">قیمت محصول ۱۰۰ دلار است. شبکه و ارز باید دقیقاً با آدرس مقصد مطابقت داشته باشند. انتقال اشتباه ممکن است غیرقابل‌بازگشت باشد.</div><div class="row"><div><label>ارز</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div><div><label>شبکه</label><select id="network"></select></div></div><button id="create">ایجاد سفارش</button><div id="order" class="result muted"></div></section>
+<section class="card hidden" id="tx"><h2>۳. ثبت تراکنش</h2><p class="muted">پس از ارسال وجه، شناسه تراکنش (Tx Hash) را وارد کن. دسترسی بعد از بررسی تراکنش فعال می‌شود.</p><label>شناسه تراکنش</label><input id="txhash" placeholder="Transaction hash"><button id="submitTx">ثبت تراکنش</button><p id="txmsg" class="muted"></p></section>
+<section class="card hidden" id="account"><h2>وضعیت حساب و خرید</h2><p id="accountmsg" class="muted"></p><button id="orders">به‌روزرسانی سفارش‌ها</button><div id="orderlist" class="muted"></div><a id="dashboard" href="/" class="hidden good">ورود به داشبورد تحلیل طلا</a></section>
+<p class="muted">پرداخت‌ها تا زمان اتصال درگاه و تأیید خودکار بلاک‌چین، به‌صورت بررسی دستی انجام می‌شوند. هیچ پرداختی با اسکرین‌شات تأیید نمی‌شود. اطلاعات کارت یا کلید خصوصی کیف پول را وارد نکنید.</p>
+</main><script>
+let token='', currentOrder='';
+const $=id=>document.getElementById(id);
+const networks={USDT:['TRC20','ERC20','BEP20'],TRX:['TRON'],ETH:['ETHEREUM'],BNB:['BSC']};
+function setNetworks(){ $('network').innerHTML=networks[$('asset').value].map(n=>'<option>'+n+'</option>').join(''); }
+$('asset').onchange=setNetworks;setNetworks();
+async function api(path,method='GET',body=null){const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;const r=await fetch('/api/commerce'+path,{method,headers,body:body?JSON.stringify(body):null});const d=await r.json();if(!r.ok)throw Error(d.detail||'خطا');return d;}
+function signedIn(d){token=d.access_token;$('buy').classList.remove('hidden');$('account').classList.remove('hidden');$('authmsg').textContent='ورود موفق: '+d.email;$('accountmsg').textContent='حساب شما فعال است.';refreshAccount();}
+$('register').onclick=async()=>{try{signedIn(await api('/register','POST',{email:$('email').value,password:$('password').value}))}catch(e){$('authmsg').textContent=e.message}};
+$('login').onclick=async()=>{try{signedIn(await api('/login','POST',{email:$('email').value,password:$('password').value}))}catch(e){$('authmsg').textContent=e.message}};
+$('create').onclick=async()=>{try{const d=await api('/orders','POST',{asset:$('asset').value,network:$('network').value});currentOrder=d.order_id;$('tx').classList.remove('hidden');$('order').innerHTML='شناسه سفارش: '+d.order_id+'<br>مبلغ: '+d.amount_due+' '+d.asset+'<br>شبکه: '+d.network+'<br>آدرس کیف پول: '+d.wallet_address+'<br><b>'+d.warning+'</b>'}catch(e){$('order').textContent=e.message}};
+$('submitTx').onclick=async()=>{try{const d=await api('/orders/'+currentOrder+'/transaction','POST',{tx_hash:$('txhash').value});$('txmsg').textContent=d.message;refreshAccount()}catch(e){$('txmsg').textContent=e.message}};
+async function refreshAccount(){try{const [me,orders]=await Promise.all([api('/me'),api('/orders')]);$('accountmsg').textContent='دسترسی فعال: '+(me.access.length?'بله':'خیر');$('dashboard').classList.toggle('hidden',!me.access.length);$('orderlist').innerHTML=orders.map(o=>'سفارش '+o.order_id+' · '+o.asset+'/'+o.network+' · '+o.status).join('<br>')||'هنوز سفارشی ندارید'}catch(e){$('accountmsg').textContent=e.message}}
+$('orders').onclick=refreshAccount;
+(async()=>{try{const d=await fetch('/api/commerce/payment-options').then(r=>r.json());$('authmsg').textContent='روش‌های پرداخت فعال: '+d.options.filter(x=>x.configured).map(x=>x.asset+'/'+x.network).join('، ')}catch(e){}})();
+</script></body></html>
