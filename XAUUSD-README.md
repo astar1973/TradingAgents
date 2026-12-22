@@ -18,6 +18,26 @@ A Persian-language, analysis-only XAUUSD dashboard.
 - FVG and order-block candidates are simple candle-based heuristics, not exchange order-book or institutional order-flow data.
 - Multi-timeframe EMA context for 1m, 5m, 15m and 1h.
 
+## Commerce foundation
+
+- PostgreSQL persistence for users, orders, submitted transaction hashes and access entitlements.
+- Email/password registration and login, Argon2 password hashing and 24-hour signed JWT sessions.
+- Initial one-time price: USD 100.
+- Supported asset/network combinations: USDT (TRC20/ERC20/BEP20), TRX (TRON), ETH (Ethereum), BNB (BSC).
+- Wallet addresses and exact payment amounts are environment variables; no wallet address is hardcoded.
+- Customer submits a transaction hash; an administrator verifies it before paid status and dashboard access are granted.
+- Automatic blockchain verification and a third-party crypto gateway are NOT enabled yet. Do not accept public payments until payment verification, admin controls, legal requirements and refund handling are reviewed.
+
+Required app-service variables: DATABASE_URL, AUTH_SECRET, ADMIN_API_KEY, wallet variables WALLET_USDT_TRC20, WALLET_USDT_ERC20, WALLET_USDT_BEP20, WALLET_TRX_TRON, WALLET_ETH_ETHEREUM, WALLET_BNB_BSC and matching AMOUNT variables. Never store private keys or seed phrases.
+
+## Commerce routes
+
+- /store customer storefront
+- /api/commerce/register, /api/commerce/login, /api/commerce/me, /api/commerce/orders
+- /api/commerce/orders/{id}/transaction
+- /api/commerce/admin/orders/{id}/verify (X-Admin-Key)
+- /api/commerce/payment-options
+
 ## Run locally
 
 ```bash
