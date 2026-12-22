@@ -14,9 +14,16 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-app = FastAPI(title="XAUUSD AI Analyst", version="0.1.0")
+from xauusd_app.commerce import router as commerce_router, initialize_commerce
+
+app = FastAPI(title="ASTAR XAUUSD AI Analyst", version="0.2.0")
 os.makedirs("xauusd_app/static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="xauusd_app/static"), name="static")
+app.include_router(commerce_router)
+
+@app.on_event("startup")
+def startup_commerce() -> None:
+    initialize_commerce()
 
 _cache: dict[str, tuple[float, pd.DataFrame]] = {}
 _tv_latest: dict[str, Any] | None = None
@@ -30,24 +37,19 @@ def fetch_biquote_ohlc(interval: str) -> pd.DataFrame:
     request = Request(url, headers={"User-Agent": "XAUUSD-AI-Analyst/0.2"})
     with urlopen(request, timeout=12) as response:
         payload = json.loads(response.read().decode("utf-8"))
-    bars = payload.get("bars", [])
     rows = []
-    for bar in bars:
+    for bar in payload.get("bars", []):
         if bar.get("isOpen", False):
             continue
-        rows.append({
-            "time": pd.Timestamp(bar["openTime"]),
-            "open": float(bar["open"]), "high": float(bar["high"]),
-            "low": float(bar["low"]), "close": float(bar["close"]),
-            "volume": float(bar.get("tickVolume", bar.get("volume", 0)) or 0),
-        })
+        rows.append({"time": pd.Timestamp(bar["openTime"]), "open": float(bar["open"]),
+                     "high": float(bar["high"]), "low": float(bar["low"]), "close": float(bar["close"]),
+                     "volume": float(bar.get("tickVolume", bar.get("volume", 0)) or 0)})
     if len(rows) < 55:
         raise ValueError(f"Biquote returned only {len(rows)} closed candles")
     df = pd.DataFrame(rows).set_index("time").sort_index()
     df.attrs["source"] = "Biquote XAUUSD (MT5 reference feed; not broker-specific Trendo prices)"
     df.attrs["candle_status"] = "فقط کندل‌های بسته‌شده"
     return df
-
 
 def market_data(interval: str) -> pd.DataFrame:
     if interval not in INTERVALS:
@@ -130,8 +132,7 @@ def trend_label(x: pd.DataFrame) -> str:
 
 def structure(x: pd.DataFrame) -> dict[str, Any]:
     tail = x.tail(80)
-    highs = tail.high.to_numpy()
-    lows = tail.low.to_numpy()
+    highs, lows = tail.high.to_numpy(), tail.low.to_numpy()
     swing_highs, swing_lows = [], []
     for i in range(2, len(tail)-2):
         if highs[i] == max(highs[i-2:i+3]):
@@ -139,7 +140,6 @@ def structure(x: pd.DataFrame) -> dict[str, Any]:
         if lows[i] == min(lows[i-2:i+3]):
             swing_lows.append(float(lows[i]))
     return {"recent_swing_highs": swing_highs[-4:], "recent_swing_lows": swing_lows[-4:]}
-
 
 def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
     """Deterministic 2-left/2-right pivot structure; pivots are confirmed, not predictive."""
@@ -151,50 +151,36 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
             piv_h.append({"index": i, "price": float(highs[i])})
         if lows[i] <= min(lows[i-2:i+3]) and np.count_nonzero(lows[i] == lows[i-2:i+3]) == 1:
             piv_l.append({"index": i, "price": float(lows[i])})
-
     def label_pair(points: list[dict[str, Any]], high_side: bool) -> list[dict[str, Any]]:
-        out = []
-        for j, p in enumerate(points[-4:]):
+        selected, out = points[-4:], []
+        for j, p in enumerate(selected):
             label = "اولیه"
             if j > 0:
-                prev = points[-4:][j-1]["price"]
+                prev = selected[j-1]["price"]
                 label = ("HH" if p["price"] > prev else "LH") if high_side else ("HL" if p["price"] > prev else "LL")
             out.append({"price": round(p["price"], 3), "label": label})
         return out
-
     last = tail.iloc[-1]
     last_high = piv_h[-1] if piv_h else None
     last_low = piv_l[-1] if piv_l else None
     high_points, low_points = piv_h[-4:], piv_l[-4:]
-    up_pattern = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] > high_points[-2]["price"] and low_points[-1]["price"] > low_points[-2]["price"]
-    down_pattern = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] < high_points[-2]["price"] and low_points[-1]["price"] < low_points[-2]["price"]
-    prior_trend = "صعودی" if up_pattern else "نزولی" if down_pattern else "نامشخص"
-
-    event = "بدون شکست تازه"
-    event_level = None
-    close = float(last.close)
-    previous_close = float(tail.iloc[-2].close)
-    # A BOS/CHOCH is emitted only on the candle that crosses the confirmed level.
+    up = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] > high_points[-2]["price"] and low_points[-1]["price"] > low_points[-2]["price"]
+    down = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] < high_points[-2]["price"] and low_points[-1]["price"] < low_points[-2]["price"]
+    prior_trend = "صعودی" if up else "نزولی" if down else "نامشخص"
+    event, event_level = "بدون شکست تازه", None
+    close, previous_close = float(last.close), float(tail.iloc[-2].close)
     if last_high and previous_close <= last_high["price"] and close > last_high["price"]:
         event, event_level = ("BOS صعودی" if prior_trend != "نزولی" else "CHOCH صعودی"), round(last_high["price"], 3)
     elif last_low and previous_close >= last_low["price"] and close < last_low["price"]:
         event, event_level = ("BOS نزولی" if prior_trend != "صعودی" else "CHOCH نزولی"), round(last_low["price"], 3)
-
     sweeps = []
     if last_high and float(last.high) > last_high["price"] and close < last_high["price"]:
         sweeps.append({"type": "sweep_buy_side", "level": round(last_high["price"], 3), "note": "سایه بالای سقف و بسته‌شدن زیر آن"})
     if last_low and float(last.low) < last_low["price"] and close > last_low["price"]:
         sweeps.append({"type": "sweep_sell_side", "level": round(last_low["price"], 3), "note": "سایه زیر کف و بسته‌شدن بالای آن"})
-
-    return {
-        "trend_from_swings": prior_trend,
-        "swing_highs": label_pair(piv_h, True),
-        "swing_lows": label_pair(piv_l, False),
-        "latest_structure_event": event,
-        "break_level": event_level,
-        "liquidity_sweeps": sweeps,
-        "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ BOS/CHOCH فقط در کندل عبور تازه از سطح ثبت می‌شود. کندل آخر ممکن است هنوز باز باشد؛ تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."
-    }
+    return {"trend_from_swings": prior_trend, "swing_highs": label_pair(piv_h, True), "swing_lows": label_pair(piv_l, False),
+            "latest_structure_event": event, "break_level": event_level, "liquidity_sweeps": sweeps,
+            "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ BOS/CHOCH فقط در کندل عبور تازه از سطح ثبت می‌شود. تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."}
 
 @app.get("/", response_class=HTMLResponse)
 def home():
@@ -218,29 +204,24 @@ def market(interval: str = "5m"):
                      "ema50": round(float(row.ema50), 3)})
     last = df.iloc[-1]
     bias = "صعودی" if last.close > last.ema20 > last.ema50 else "نزولی" if last.close < last.ema20 < last.ema50 else "خنثی / اصلاحی"
-    rsi = float(last.rsi)
-    momentum = "اشباع خرید" if rsi >= 70 else "اشباع فروش" if rsi <= 30 else "متعادل"
-    atr = float(last.atr)
+    rsi, atr = float(last.rsi), float(last.atr)
     levels = structure(df)
     resistance = [v for v in levels["recent_swing_highs"] if v > float(last.close)]
     support = [v for v in levels["recent_swing_lows"] if v < float(last.close)]
     candle_time = pd.Timestamp(df.index[-1])
-    if candle_time.tzinfo is None:
-        candle_time = candle_time.tz_localize("UTC")
-    else:
-        candle_time = candle_time.tz_convert("UTC")
+    candle_time = candle_time.tz_localize("UTC") if candle_time.tzinfo is None else candle_time.tz_convert("UTC")
     interval_seconds = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}[interval]
     candle_close_time = candle_time + timedelta(seconds=interval_seconds)
     candle_age = max(0, int(time.time() - candle_close_time.timestamp()))
     freshness = "به‌روز" if candle_age <= interval_seconds * 2 else f"قدیمی؛ {candle_age} ثانیه از بسته‌شدن گذشته"
     return {"symbol": "XAUUSD", "interval": interval, "source": df.attrs.get("source", "Unknown"),
             "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": df.attrs.get("candle_status", "نامشخص"),
-            "data_freshness": freshness, "candle_age_seconds": candle_age,
-            "price": round(float(last.close), 3), "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3),
-            "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
-            "nearest_resistance": min(resistance) if resistance else None,
-            "nearest_support": max(support) if support else None,
-            "structure": levels, "market_structure": analyze_structure(df), "zones": detect_zones(df), "candles": rows,
+            "data_freshness": freshness, "candle_age_seconds": candle_age, "price": round(float(last.close), 3),
+            "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3), "bias": bias,
+            "rsi": round(rsi, 1), "momentum": "اشباع خرید" if rsi >= 70 else "اشباع فروش" if rsi <= 30 else "متعادل",
+            "atr": round(atr, 3), "nearest_resistance": min(resistance) if resistance else None,
+            "nearest_support": max(support) if support else None, "structure": levels,
+            "market_structure": analyze_structure(df), "zones": detect_zones(df), "candles": rows,
             "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
 
 @app.get("/api/multi-timeframe")
@@ -255,8 +236,7 @@ def multi_timeframe():
         results.append({"interval": tf, "bias": trend_label(data), "price": round(float(last.close), 3),
                         "rsi": round(float(last.rsi), 1), "atr": round(float(last.atr), 3)})
     usable = [v for v in results if v["bias"] in ["صعودی", "نزولی"]]
-    ups = sum(v["bias"] == "صعودی" for v in usable)
-    downs = sum(v["bias"] == "نزولی" for v in usable)
+    ups, downs = sum(v["bias"] == "صعودی" for v in usable), sum(v["bias"] == "نزولی" for v in usable)
     consensus = "صعودی" if ups >= 3 else "نزولی" if downs >= 3 else "ترکیبی / بدون همگرایی"
     return {"timeframes": results, "consensus": consensus,
             "note": "همگرایی صرفاً بر اساس EMA20/EMA50 است و به‌تنهایی سیگنال ورود محسوب نمی‌شود."}
@@ -287,4 +267,6 @@ def status():
     return {"market_feed": "Biquote XAUUSD MT5 reference feed with Yahoo Finance fallback",
             "cached_intervals": list(_cache.keys()),
             "tradingview_webhook_configured": bool(os.getenv("TV_WEBHOOK_SECRET")),
-            "tradingview_last_payload": _tv_latest}
+            "tradingview_last_payload": _tv_latest,
+            "commerce_database_configured": bool(os.getenv("DATABASE_URL")),
+            "crypto_payment_mode": "manual_transaction_review_until_gateway_and_onchain_verification_are_configured"}
