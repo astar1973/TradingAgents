@@ -2,7 +2,7 @@ name: XAUUSD tests
 
 on:
   push:
-    branches: [xauusd-ai-analyst]
+    branches: [xauusd-ai-analyst, xauusd-commerce]
   pull_request:
     branches: [xauusd-ai-analyst]
 
