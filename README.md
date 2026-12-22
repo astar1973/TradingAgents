@@ -12,7 +12,7 @@ The interface supports English, Persian, Arabic and Turkish.
 
 ## Subscription plans
 
-| Plan      | Price | Access period |
+| Plan      |  Price | Access period |
 | --------- | -----: | ------------: |
 | Monthly   | USD 19 |       30 days |
 | Quarterly | USD 49 |       90 days |
