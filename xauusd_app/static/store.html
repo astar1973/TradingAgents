@@ -101,7 +101,7 @@
 </section>
 <p class="muted">Until a payment gateway and automatic blockchain verification are integrated, payments are reviewed manually. Screenshots are not accepted as proof of payment. Never enter card details, wallet private keys, or recovery phrases here.</p>
 </main><script>
-let token='', currentOrder='';
+let token='', currentOrder='', captchaToken='', captchaWidgetId=null;
 const $=id=>document.getElementById(id);
 let availableMethods=[];
 function setNetworks(){
@@ -164,8 +164,9 @@ $('register').onclick=async()=>{
   }
 };
 $('login').onclick=async()=>{
-  try{signedIn(await api('/login','POST',{email:$('login-email').value.trim(),password:$('login-password').value}));}
+  try{signedIn(await api('/login','POST',{email:$('login-email').value.trim(),password:$('login-password').value,captcha_token:captchaToken||null}));}
   catch(e){$('login-msg').textContent=e.message;}
+  finally{if(window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId);}}
 };
 $('create').onclick=async()=>{
   try{
@@ -196,6 +197,25 @@ async function refreshAccount(){
 $('orders').onclick=refreshAccount;
 (async()=>{
   try{
+    const security=await fetch('/api/commerce/security-config').then(r=>r.json());
+    if(security.captcha_required&&security.turnstile_site_key){
+      $('login-captcha').textContent='';
+      const captchaScript=document.createElement('script');
+      captchaScript.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      captchaScript.async=true;captchaScript.defer=true;
+      captchaScript.onload=()=>{
+        captchaWidgetId=window.turnstile.render('#login-captcha',{
+          sitekey:security.turnstile_site_key,
+          callback:value=>{captchaToken=value;$('login').disabled=false;},
+          'expired-callback':()=>{captchaToken='';$('login').disabled=true;},
+          'error-callback':()=>{captchaToken='';$('login-msg').textContent='Human verification could not load. Refresh and try again.';}
+        });
+      };
+      $('login').disabled=true;
+      document.head.appendChild(captchaScript);
+    }else{
+      $('login-captcha').textContent='CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.';
+    }
     const d=await fetch('/api/commerce/payment-options').then(r=>r.json());
     availableMethods=d.options.filter(x=>x.configured);
     const assets=[...new Set(availableMethods.map(x=>x.asset))];
