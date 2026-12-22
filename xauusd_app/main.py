@@ -60,6 +60,36 @@ def enrich(df: pd.DataFrame) -> pd.DataFrame:
     x["atr"] = tr.ewm(alpha=1/14, adjust=False).mean()
     return x.dropna()
 
+def detect_zones(x: pd.DataFrame) -> dict[str, Any]:
+    recent = x.tail(100).reset_index(drop=True)
+    atr = float(recent.atr.iloc[-1])
+    gaps = []
+    for i in range(2, len(recent)):
+        a, b = recent.iloc[i-2], recent.iloc[i]
+        if float(b.low) > float(a.high):
+            gaps.append({"type": "bullish_fvg", "low": round(float(a.high), 3), "high": round(float(b.low), 3), "bar": i})
+        elif float(b.high) < float(a.low):
+            gaps.append({"type": "bearish_fvg", "low": round(float(b.high), 3), "high": round(float(a.low), 3), "bar": i})
+    obs = []
+    for i in range(2, len(recent)):
+        prev, impulse = recent.iloc[i-1], recent.iloc[i]
+        body = abs(float(impulse.close) - float(impulse.open))
+        if body >= max(atr * 1.2, 1e-9):
+            if float(prev.close) < float(prev.open) and float(impulse.close) > float(impulse.open):
+                obs.append({"type": "bullish_ob_candidate", "low": round(float(prev.low), 3), "high": round(float(prev.high), 3), "bar": i-1})
+            elif float(prev.close) > float(prev.open) and float(impulse.close) < float(impulse.open):
+                obs.append({"type": "bearish_ob_candidate", "low": round(float(prev.low), 3), "high": round(float(prev.high), 3), "bar": i-1})
+    return {"fvg": gaps[-5:], "order_block_candidates": obs[-5:],
+            "method_note": "تشخیص الگوریتمی ساده بر اساس کندل‌ها؛ نیازمند اعتبارسنجی و فیلتر ساختار بازار."}
+
+def trend_label(x: pd.DataFrame) -> str:
+    last = x.iloc[-1]
+    if last.close > last.ema20 > last.ema50:
+        return "صعودی"
+    if last.close < last.ema20 < last.ema50:
+        return "نزولی"
+    return "خنثی / اصلاحی"
+
 def structure(x: pd.DataFrame) -> dict[str, Any]:
     tail = x.tail(80)
     highs = tail.high.to_numpy()
@@ -105,8 +135,26 @@ def market(interval: str = "5m"):
             "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
             "nearest_resistance": min(resistance) if resistance else None,
             "nearest_support": max(support) if support else None,
-            "structure": levels, "candles": rows,
+            "structure": levels, "zones": detect_zones(df), "candles": rows,
             "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
+
+@app.get("/api/multi-timeframe")
+def multi_timeframe():
+    results = []
+    for tf in ["1m", "5m", "15m", "1h"]:
+        data = enrich(market_data(tf))
+        if len(data) < 55:
+            results.append({"interval": tf, "bias": "داده ناکافی", "price": None, "rsi": None})
+            continue
+        last = data.iloc[-1]
+        results.append({"interval": tf, "bias": trend_label(data), "price": round(float(last.close), 3),
+                        "rsi": round(float(last.rsi), 1), "atr": round(float(last.atr), 3)})
+    usable = [v for v in results if v["bias"] in ["صعودی", "نزولی"]]
+    ups = sum(v["bias"] == "صعودی" for v in usable)
+    downs = sum(v["bias"] == "نزولی" for v in usable)
+    consensus = "صعودی" if ups >= 3 else "نزولی" if downs >= 3 else "ترکیبی / بدون همگرایی"
+    return {"timeframes": results, "consensus": consensus,
+            "note": "همگرایی صرفاً بر اساس EMA20/EMA50 است و به‌تنهایی سیگنال ورود محسوب نمی‌شود."}
 
 class TVPayload(BaseModel):
     symbol: str = "XAUUSD"
