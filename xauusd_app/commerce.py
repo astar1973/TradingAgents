@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Generator
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select, text, or_
@@ -144,6 +144,34 @@ def set_auth_cookie(response: Response, token: str) -> None:
 class Credentials(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=12, max_length=128)
+    captcha_token: str | None = Field(default=None, max_length=4096)
+
+
+def verify_turnstile(token: str | None, request: Request) -> None:
+    secret = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+    if not secret:
+        return
+    if not token:
+        raise HTTPException(422, "Complete the human verification challenge")
+    payload = urllib.parse.urlencode({
+        "secret": secret,
+        "response": token,
+        "remoteip": request.client.host if request.client else "",
+    }).encode()
+    challenge = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(challenge, timeout=8) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(503, "Human verification is temporarily unavailable. Please try again.") from exc
+    if not result.get("success"):
+        raise HTTPException(403, "Human verification failed. Please try again.")
+
 
 class OrderRequest(BaseModel):
     asset: str
@@ -177,8 +205,16 @@ AMOUNT_ENV = {
     ("BNB", "BSC"): "AMOUNT_BNB_BSC",
 }
 
+@router.get("/security-config")
+def security_config():
+    site_key = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+    secret_key = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+    return {"captcha_required": bool(site_key and secret_key), "turnstile_site_key": site_key if site_key and secret_key else None}
+
+
 @router.post("/register")
-def register(body: Credentials, response: Response, db: Session = Depends(get_db)):
+def register(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
+    verify_turnstile(body.captcha_token, request)
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(422, "Invalid email address")
@@ -193,7 +229,8 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
     return {"access_token": token, "token_type": "bearer", "email": user.email}
 
 @router.post("/login")
-def login(body: Credentials, response: Response, db: Session = Depends(get_db)):
+def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
+    verify_turnstile(body.captcha_token, request)
     email = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if not user or not password_hash.verify(body.password, user.password_hash):
