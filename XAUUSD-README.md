@@ -74,13 +74,17 @@ uvicorn xauusd_app.main:app --reload --port 8080
 - Store: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/store
 - Dashboard: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/static/index.html
 
+## Backup status
+
+No PostgreSQL backups were listed at handover. A manual backup attempt was rejected because manual backups are restricted to Railway Pro workspaces. Arrange an independent automated backup and perform a restore test before using the database for real customer or payment records.
+
 ## Launch checklist
 
 1. Keep public checkout disabled until all payment tests pass.
 2. Confirm wallet addresses, networks, pricing conversion and confirmation thresholds.
 3. Verify administrator access and rotate secrets if they may have been exposed.
 4. Test signup, login, order creation, transaction submission, admin review, entitlement activation and expiry.
-5. Test database backup and restore.
+5. Establish and test database backup and restore.
 6. Publish real seller/jurisdiction information, Terms, Privacy and Refund policy.
 7. Confirm legal, tax, consumer-protection and advertising requirements for the actual seller location and target markets.
 8. Decide whether the repository should remain public. It is currently public, so the source is visible.
