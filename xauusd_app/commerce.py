@@ -52,6 +52,11 @@ class Payment(Base):
     tx_hash: Mapped[str | None] = mapped_column(String(180), unique=True, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="not_submitted")
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    explorer_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    confirmations: Mapped[int | None] = mapped_column(nullable=True)
 
 class Entitlement(Base):
     __tablename__ = "commerce_entitlements"
@@ -79,6 +84,12 @@ def initialize_commerce() -> None:
     with _engine.begin() as conn:
         conn.execute(text("ALTER TABLE commerce_orders ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'monthly'"))
         conn.execute(text("ALTER TABLE commerce_entitlements ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL"))
+        conn.execute(text("UPDATE commerce_entitlements SET expires_at = created_at + INTERVAL '30 days' WHERE expires_at IS NULL AND active = TRUE"))
+        conn.execute(text("ALTER TABLE commerce_payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ NULL"))
+        conn.execute(text("ALTER TABLE commerce_payments ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR(254) NULL"))
+        conn.execute(text("ALTER TABLE commerce_payments ADD COLUMN IF NOT EXISTS review_note VARCHAR(500) NULL"))
+        conn.execute(text("ALTER TABLE commerce_payments ADD COLUMN IF NOT EXISTS explorer_url VARCHAR(500) NULL"))
+        conn.execute(text("ALTER TABLE commerce_payments ADD COLUMN IF NOT EXISTS confirmations INTEGER NULL"))
 
 def get_db() -> Generator[Session, None, None]:
     if _SessionLocal is None:
@@ -281,12 +292,20 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
         raise HTTPException(422, "Verified amount does not match the order amount")
     if not body.recipient_matches:
         raise HTTPException(422, "Recipient address must be confirmed before activation")
+    minimum_confirmations = int(os.getenv("MIN_PAYMENT_CONFIRMATIONS", "12"))
+    if body.confirmations < minimum_confirmations:
+        raise HTTPException(422, f"At least {minimum_confirmations} confirmations are required")
     if not body.explorer_url.startswith(("https://", "http://")):
         raise HTTPException(422, "A public block-explorer URL is required")
     # This endpoint is a manual admin attestation, not automatic chain verification.
     # The administrator must independently inspect the explorer URL and confirm all fields.
     order.status = "paid"
     payment.status = "verified"
+    payment.verified_at = datetime.now(timezone.utc)
+    payment.reviewed_by = "admin"
+    payment.review_note = body.review_note.strip()
+    payment.explorer_url = body.explorer_url.strip()
+    payment.confirmations = body.confirmations
     if not db.scalar(select(Entitlement).where(Entitlement.order_id == order.id)):
         now = datetime.now(timezone.utc)
         duration_days = 30 if order.plan == "monthly" else 90
