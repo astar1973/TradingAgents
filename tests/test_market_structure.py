@@ -23,16 +23,16 @@ class StructureEventTests(unittest.TestCase):
         frame.loc[frame.index[-2], "close"] = 15.0
         frame.loc[frame.index[-2], "high"] = 16.0
         result = analyze_structure(frame)
-        self.assertNotIn(result["latest_structure_event"], ("BOS صعودی", "CHOCH صعودی"))
+        self.assertNotIn(result["latest_structure_event"], ("Bullish BOS", "Bullish CHOCH"))
 
 
     def test_fresh_close_cross_is_reported(self):
         result = analyze_structure(self.make_frame(15.0))
-        self.assertIn(result["latest_structure_event"], ("BOS صعودی", "CHOCH صعودی"))
+        self.assertIn(result["latest_structure_event"], ("Bullish BOS", "Bullish CHOCH"))
 
     def test_no_break_when_still_below(self):
         result = analyze_structure(self.make_frame(10.5))
-        self.assertEqual(result["latest_structure_event"], "بدون شکست تازه")
+        self.assertEqual(result["latest_structure_event"], "No fresh break")
 
 
 if __name__ == "__main__":
