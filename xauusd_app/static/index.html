@@ -11,7 +11,7 @@ select,button{background:#1b2a40;color:#eef;border:1px solid var(--line);border-
 @media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.twocol{grid-template-columns:1fr}#chart{height:340px}.wrap{padding:14px}.value{font-size:18px}}
 </style></head><body><main class="wrap">
 <header><div><h1>تحلیل‌گر هوشمند طلا | XAUUSD</h1><div class="sub">نسخه آزمایشی · تحلیل چندتایم‌فریمی · بدون اجرای معامله</div></div>
-<div><select id="tf"><option value="1m">۱ دقیقه</option><option value="5m" selected>۵ دقیقه</option><option value="15m">۱۵ دقیقه</option><option value="1h">۱ ساعت</option></select> <button id="refresh">به‌روزرسانی</button></div></header>
+<div><select id="tf"><option value="1m">۱ دقیقه</option><option value="5m" selected>۵ دقیقه</option><option value="15m">۱۵ دقیقه</option><option value="1h">۱ ساعت</option></select> <button type="button" id="refresh">به‌روزرسانی</button></div></header>
 <section class="grid">
 <div class="card"><div class="label">قیمت آخر</div><div class="value gold" id="price">--</div><div class="status" id="change">--</div></div>
 <div class="card"><div class="label">جهت ساختار / روند</div><div class="value" id="bias">--</div><div class="status">EMA 20 و EMA 50</div></div>
