@@ -21,8 +21,14 @@ class StructureEventTests(unittest.TestCase):
         # The penultimate close is already above the confirmed pivot; this candle is not a new event.
         frame = self.make_frame(15.0)
         frame.loc[frame.index[-2], "close"] = 15.0
+        frame.loc[frame.index[-2], "high"] = 16.0
         result = analyze_structure(frame)
         self.assertNotIn(result["latest_structure_event"], ("BOS صعودی", "CHOCH صعودی"))
+
+
+    def test_fresh_close_cross_is_reported(self):
+        result = analyze_structure(self.make_frame(15.0))
+        self.assertIn(result["latest_structure_event"], ("BOS صعودی", "CHOCH صعودی"))
 
     def test_no_break_when_still_below(self):
         result = analyze_structure(self.make_frame(10.5))
