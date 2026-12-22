@@ -122,7 +122,7 @@ function signedIn(d){
   token=d.access_token;
   $('buy').classList.remove('hidden');
   $('account').classList.remove('hidden');
-  $('authmsg').textContent='Signed in: '+d.email;
+  $('login-msg').textContent='Signed in: '+d.email;
   refreshAccount();
 }
 function showAuthMode(mode){
