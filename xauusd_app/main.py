@@ -132,12 +132,14 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
     down_pattern = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] < high_points[-2]["price"] and low_points[-1]["price"] < low_points[-2]["price"]
     prior_trend = "صعودی" if up_pattern else "نزولی" if down_pattern else "نامشخص"
 
-    event = "بدون شکست تاییدشده"
+    event = "بدون شکست تازه"
     event_level = None
     close = float(last.close)
-    if last_high and close > last_high["price"]:
+    previous_close = float(tail.iloc[-2].close)
+    # A BOS/CHOCH is emitted only on the candle that crosses the confirmed level.
+    if last_high and previous_close <= last_high["price"] and close > last_high["price"]:
         event, event_level = ("BOS صعودی" if prior_trend != "نزولی" else "CHOCH صعودی"), round(last_high["price"], 3)
-    elif last_low and close < last_low["price"]:
+    elif last_low and previous_close >= last_low["price"] and close < last_low["price"]:
         event, event_level = ("BOS نزولی" if prior_trend != "صعودی" else "CHOCH نزولی"), round(last_low["price"], 3)
 
     sweeps = []
@@ -153,7 +155,7 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
         "latest_structure_event": event,
         "break_level": event_level,
         "liquidity_sweeps": sweeps,
-        "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ شکست فقط با بسته‌شدن کندل سنجیده می‌شود. تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."
+        "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ BOS/CHOCH فقط در کندل عبور تازه از سطح ثبت می‌شود. کندل آخر ممکن است هنوز باز باشد؛ تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."
     }
 
 @app.get("/", response_class=HTMLResponse)
@@ -184,7 +186,13 @@ def market(interval: str = "5m"):
     levels = structure(df)
     resistance = [v for v in levels["recent_swing_highs"] if v > float(last.close)]
     support = [v for v in levels["recent_swing_lows"] if v < float(last.close)]
+    candle_time = pd.Timestamp(df.index[-1])
+    if candle_time.tzinfo is None:
+        candle_time = candle_time.tz_localize("UTC")
+    else:
+        candle_time = candle_time.tz_convert("UTC")
     return {"symbol": "XAUUSD", "interval": interval, "source": "Yahoo Finance (XAUUSD=X)",
+            "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": "ممکن است هنوز در حال تشکیل باشد",
             "price": round(float(last.close), 3), "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3),
             "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
             "nearest_resistance": min(resistance) if resistance else None,
