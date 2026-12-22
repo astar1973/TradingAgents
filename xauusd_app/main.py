@@ -102,6 +102,60 @@ def structure(x: pd.DataFrame) -> dict[str, Any]:
             swing_lows.append(float(lows[i]))
     return {"recent_swing_highs": swing_highs[-4:], "recent_swing_lows": swing_lows[-4:]}
 
+
+def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
+    """Deterministic 2-left/2-right pivot structure; pivots are confirmed, not predictive."""
+    tail = x.tail(160).reset_index(drop=True)
+    highs, lows = tail.high.to_numpy(), tail.low.to_numpy()
+    piv_h, piv_l = [], []
+    for i in range(2, len(tail) - 2):
+        if highs[i] >= max(highs[i-2:i+3]) and np.count_nonzero(highs[i] == highs[i-2:i+3]) == 1:
+            piv_h.append({"index": i, "price": float(highs[i])})
+        if lows[i] <= min(lows[i-2:i+3]) and np.count_nonzero(lows[i] == lows[i-2:i+3]) == 1:
+            piv_l.append({"index": i, "price": float(lows[i])})
+
+    def label_pair(points: list[dict[str, Any]], high_side: bool) -> list[dict[str, Any]]:
+        out = []
+        for j, p in enumerate(points[-4:]):
+            label = "اولیه"
+            if j > 0:
+                prev = points[-4:][j-1]["price"]
+                label = ("HH" if p["price"] > prev else "LH") if high_side else ("HL" if p["price"] > prev else "LL")
+            out.append({"price": round(p["price"], 3), "label": label})
+        return out
+
+    last = tail.iloc[-1]
+    last_high = piv_h[-1] if piv_h else None
+    last_low = piv_l[-1] if piv_l else None
+    high_points, low_points = piv_h[-4:], piv_l[-4:]
+    up_pattern = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] > high_points[-2]["price"] and low_points[-1]["price"] > low_points[-2]["price"]
+    down_pattern = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] < high_points[-2]["price"] and low_points[-1]["price"] < low_points[-2]["price"]
+    prior_trend = "صعودی" if up_pattern else "نزولی" if down_pattern else "نامشخص"
+
+    event = "بدون شکست تاییدشده"
+    event_level = None
+    close = float(last.close)
+    if last_high and close > last_high["price"]:
+        event, event_level = ("BOS صعودی" if prior_trend != "نزولی" else "CHOCH صعودی"), round(last_high["price"], 3)
+    elif last_low and close < last_low["price"]:
+        event, event_level = ("BOS نزولی" if prior_trend != "صعودی" else "CHOCH نزولی"), round(last_low["price"], 3)
+
+    sweeps = []
+    if last_high and float(last.high) > last_high["price"] and close < last_high["price"]:
+        sweeps.append({"type": "sweep_buy_side", "level": round(last_high["price"], 3), "note": "سایه بالای سقف و بسته‌شدن زیر آن"})
+    if last_low and float(last.low) < last_low["price"] and close > last_low["price"]:
+        sweeps.append({"type": "sweep_sell_side", "level": round(last_low["price"], 3), "note": "سایه زیر کف و بسته‌شدن بالای آن"})
+
+    return {
+        "trend_from_swings": prior_trend,
+        "swing_highs": label_pair(piv_h, True),
+        "swing_lows": label_pair(piv_l, False),
+        "latest_structure_event": event,
+        "break_level": event_level,
+        "liquidity_sweeps": sweeps,
+        "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ شکست فقط با بسته‌شدن کندل سنجیده می‌شود. تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."
+    }
+
 @app.get("/", response_class=HTMLResponse)
 def home():
     with open("xauusd_app/static/index.html", encoding="utf-8") as f:
@@ -135,7 +189,7 @@ def market(interval: str = "5m"):
             "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
             "nearest_resistance": min(resistance) if resistance else None,
             "nearest_support": max(support) if support else None,
-            "structure": levels, "zones": detect_zones(df), "candles": rows,
+            "structure": levels, "market_structure": analyze_structure(df), "zones": detect_zones(df), "candles": rows,
             "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
 
 @app.get("/api/multi-timeframe")
