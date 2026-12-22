@@ -18,6 +18,7 @@ const translations={"fa":{"ASTAR XAUUSD AI Analyst":"تحلیل‌گر هوشم�
  const selector=document.getElementById('site-language');
  if(!selector)return;
  const original=new WeakMap();
+ const lastRendered=new WeakMap();
  function translate(lang){
   document.documentElement.lang=lang;
   document.documentElement.dir=(lang==='fa'||lang==='ar')?'rtl':'ltr';
@@ -28,11 +29,13 @@ const translations={"fa":{"ASTAR XAUUSD AI Analyst":"تحلیل‌گر هوشم�
   while(node=walker.nextNode()){
    if(node.parentElement && ['SCRIPT','STYLE'].includes(node.parentElement.tagName))continue;
    if(!original.has(node))original.set(node,node.nodeValue);
+   else if(lastRendered.has(node)&&node.nodeValue!==lastRendered.get(node))original.set(node,node.nodeValue);
    let value=original.get(node);
    if(lang!=='en'){
     for(const [en,translated] of Object.entries(map)) value=value.split(en).join(translated);
    }
    if(node.nodeValue!==value)node.nodeValue=value;
+   lastRendered.set(node,value);
   }
   document.querySelectorAll('input[placeholder]').forEach(el=>{
    if(!el.dataset.enPlaceholder)el.dataset.enPlaceholder=el.placeholder;
