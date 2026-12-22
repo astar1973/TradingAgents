@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Generator
 
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select
@@ -88,20 +88,35 @@ def issue_token(user: User) -> str:
     return jwt.encode({"sub": user.id, "email": user.email, "iat": now, "exp": now + timedelta(hours=24)},
                       secret, algorithm="HS256")
 
-def current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> User:
-    if not authorization or not authorization.startswith("Bearer "):
+def current_user(authorization: str | None = Header(default=None), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)) -> User:
+    token = authorization[7:] if authorization and authorization.startswith("Bearer ") else access_token
+    if not token:
         raise HTTPException(401, "Login required")
     secret = os.getenv("AUTH_SECRET")
     if not secret:
         raise HTTPException(503, "Authentication is not configured")
     try:
-        payload = jwt.decode(authorization[7:], secret, algorithms=["HS256"])
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
         user = db.get(User, payload["sub"])
     except Exception:
         user = None
     if not user:
         raise HTTPException(401, "Invalid or expired session")
     return user
+
+def require_access(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
+    entitlement = db.scalar(select(Entitlement).where(
+        Entitlement.user_id == user.id,
+        Entitlement.product == "xauusd-dashboard",
+        Entitlement.active.is_(True)
+    ))
+    if not entitlement:
+        raise HTTPException(403, "Paid dashboard access required")
+    return user
+
+def set_auth_cookie(response: Response, token: str) -> None:
+    response.set_cookie(key="access_token", value=token, httponly=True, secure=True,
+                        samesite="lax", max_age=86400, path="/")
 
 class Credentials(BaseModel):
     email: str = Field(min_length=5, max_length=254)
@@ -130,7 +145,7 @@ AMOUNT_ENV = {
 }
 
 @router.post("/register")
-def register(body: Credentials, db: Session = Depends(get_db)):
+def register(body: Credentials, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(422, "Invalid email address")
@@ -140,15 +155,19 @@ def register(body: Credentials, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {"access_token": issue_token(user), "token_type": "bearer", "email": user.email}
+    token = issue_token(user)
+    set_auth_cookie(response, token)
+    return {"access_token": token, "token_type": "bearer", "email": user.email}
 
 @router.post("/login")
-def login(body: Credentials, db: Session = Depends(get_db)):
+def login(body: Credentials, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if not user or not password_hash.verify(body.password, user.password_hash):
         raise HTTPException(401, "Email or password is incorrect")
-    return {"access_token": issue_token(user), "token_type": "bearer", "email": user.email}
+    token = issue_token(user)
+    set_auth_cookie(response, token)
+    return {"access_token": token, "token_type": "bearer", "email": user.email}
 
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
