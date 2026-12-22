@@ -187,6 +187,11 @@ def home():
     with open("xauusd_app/static/index.html", encoding="utf-8") as f:
         return f.read()
 
+@app.get("/store", response_class=HTMLResponse)
+def store():
+    with open("xauusd_app/static/store.html", encoding="utf-8") as f:
+        return f.read()
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "xauusd-ai-analyst", "version": app.version}
