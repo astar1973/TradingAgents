@@ -13,7 +13,7 @@ import jwt
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select, text, or_
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 router = APIRouter(prefix="/api/commerce", tags=["commerce"])
@@ -36,7 +36,8 @@ class Order(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(ForeignKey("commerce_users.id"), index=True)
     product: Mapped[str] = mapped_column(String(80), default="ASTAR XAUUSD AI Analyst")
-    price_usd: Mapped[float] = mapped_column(Float, default=100.0)
+    price_usd: Mapped[float] = mapped_column(Float, default=19.0)
+    plan: Mapped[str] = mapped_column(String(20), default="monthly")
     asset: Mapped[str] = mapped_column(String(12))
     network: Mapped[str] = mapped_column(String(20))
     amount_due: Mapped[str] = mapped_column(String(40))
@@ -60,6 +61,7 @@ class Entitlement(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     order_id: Mapped[str] = mapped_column(ForeignKey("commerce_orders.id"), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 def initialize_commerce() -> None:
     global _engine, _SessionLocal
@@ -73,6 +75,10 @@ def initialize_commerce() -> None:
     _engine = create_engine(url, pool_pre_ping=True, pool_recycle=300)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
+    # Backward-compatible PostgreSQL migration for existing production tables.
+    with _engine.begin() as conn:
+        conn.execute(text("ALTER TABLE commerce_orders ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'monthly'"))
+        conn.execute(text("ALTER TABLE commerce_entitlements ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL"))
 
 def get_db() -> Generator[Session, None, None]:
     if _SessionLocal is None:
@@ -108,13 +114,15 @@ def current_user(authorization: str | None = Header(default=None), access_token:
     return user
 
 def require_access(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
-    entitlement = db.scalar(select(Entitlement).where(
+    now = datetime.now(timezone.utc)
+    entitlements = db.scalars(select(Entitlement).where(
         Entitlement.user_id == user.id,
         Entitlement.product == "xauusd-dashboard",
-        Entitlement.active.is_(True)
-    ))
-    if not entitlement:
-        raise HTTPException(403, "Paid dashboard access required")
+        Entitlement.active.is_(True),
+        or_(Entitlement.expires_at.is_(None), Entitlement.expires_at > now)
+    )).all()
+    if not entitlements:
+        raise HTTPException(403, "Paid dashboard access required or subscription expired")
     return user
 
 def set_auth_cookie(response: Response, token: str) -> None:
@@ -128,6 +136,7 @@ class Credentials(BaseModel):
 class OrderRequest(BaseModel):
     asset: str
     network: str
+    plan: str = "monthly"
 
 class TxRequest(BaseModel):
     tx_hash: str = Field(min_length=20, max_length=180)
@@ -183,19 +192,25 @@ def login(body: Credentials, response: Response, db: Session = Depends(get_db)):
 
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    entitlements = db.scalars(select(Entitlement).where(Entitlement.user_id == user.id, Entitlement.active.is_(True))).all()
-    return {"email": user.email, "access": [{"product": e.product, "active": e.active} for e in entitlements]}
+    now = datetime.now(timezone.utc)
+    entitlements = db.scalars(select(Entitlement).where(Entitlement.user_id == user.id, Entitlement.active.is_(True), or_(Entitlement.expires_at.is_(None), Entitlement.expires_at > now))).all()
+    return {"email": user.email, "access": [{"product": e.product, "active": e.active, "expires_at": e.expires_at.isoformat() if e.expires_at else None} for e in entitlements]}
 
 @router.post("/orders")
 def create_order(body: OrderRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if os.getenv("PAYMENTS_ENABLED", "false").lower() != "true":
+        raise HTTPException(503, "Checkout is temporarily closed while subscription and payment verification setup is completed")
     asset, network = body.asset.upper(), body.network.upper()
+    plan = body.plan.lower().strip()
+    if plan not in ("monthly", "quarterly"):
+        raise HTTPException(422, "Unsupported subscription plan")
     if asset not in NETWORKS or network not in NETWORKS[asset]:
         raise HTTPException(422, "Unsupported asset/network combination")
     wallet_env = NETWORKS[asset][network]
     wallet = os.getenv(wallet_env)
     if not wallet:
         raise HTTPException(503, f"Payments for {asset} on {network} are not configured yet")
-    price_usd = float(os.getenv("PRODUCT_PRICE_USD", "100")) if asset == "USDT" else float(os.getenv("NATIVE_COIN_PRICE_USD", "80"))
+    price_usd = float(os.getenv("MONTHLY_PRICE_USD", "19") if plan == "monthly" else os.getenv("QUARTERLY_PRICE_USD", "49"))
     if price_usd <= 0:
         raise HTTPException(503, "Product price is not configured correctly")
     if asset == "USDT":
@@ -213,12 +228,12 @@ def create_order(body: OrderRequest, user: User = Depends(current_user), db: Ses
             amount = str((Decimal(str(price_usd)) / market_price).quantize(quantum, rounding=ROUND_UP))
         except Exception as exc:
             raise HTTPException(503, f"Live {asset}/USDT quote is temporarily unavailable. Please try again.") from exc
-    order = Order(user_id=user.id, price_usd=price_usd, asset=asset, network=network, amount_due=amount, wallet_address=wallet)
+    order = Order(user_id=user.id, price_usd=price_usd, plan=plan, asset=asset, network=network, amount_due=amount, wallet_address=wallet)
     db.add(order)
     db.flush()
     db.add(Payment(order_id=order.id))
     db.commit()
-    return {"order_id": order.id, "price_usd": price_usd, "asset": asset, "network": network,
+    return {"order_id": order.id, "plan": plan, "duration_days": 30 if plan == "monthly" else 90, "price_usd": price_usd, "asset": asset, "network": network,
             "amount_due": amount, "wallet_address": wallet, "status": order.status,
             "warning": "Send only the exact asset on the selected network. Payment is not complete until the transaction is verified."}
 
@@ -244,7 +259,7 @@ def submit_transaction(order_id: str, body: TxRequest, user: User = Depends(curr
 @router.get("/orders")
 def list_orders(user: User = Depends(current_user), db: Session = Depends(get_db)):
     orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc())).all()
-    return [{"order_id": o.id, "price_usd": o.price_usd, "asset": o.asset, "network": o.network,
+    return [{"order_id": o.id, "plan": o.plan, "duration_days": 30 if o.plan == "monthly" else 90, "price_usd": o.price_usd, "asset": o.asset, "network": o.network,
              "amount_due": o.amount_due, "status": o.status, "created_at": o.created_at.isoformat()} for o in orders]
 
 @router.post("/admin/orders/{order_id}/verify")
@@ -273,17 +288,29 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
     order.status = "paid"
     payment.status = "verified"
     if not db.scalar(select(Entitlement).where(Entitlement.order_id == order.id)):
-        db.add(Entitlement(user_id=order.user_id, order_id=order.id))
+        now = datetime.now(timezone.utc)
+        duration_days = 30 if order.plan == "monthly" else 90
+        existing = db.scalars(select(Entitlement).where(
+            Entitlement.user_id == order.user_id,
+            Entitlement.product == "xauusd-dashboard",
+            Entitlement.active.is_(True),
+            Entitlement.expires_at.is_not(None),
+            Entitlement.expires_at > now
+        )).all()
+        base_expiry = max((e.expires_at for e in existing if e.expires_at), default=now)
+        db.add(Entitlement(user_id=order.user_id, order_id=order.id,
+                           created_at=now, expires_at=base_expiry + timedelta(days=duration_days)))
     db.commit()
     return {"order_id": order.id, "status": "paid", "access_activated": True, "reviewed_asset": order.asset, "reviewed_network": order.network, "confirmations": body.confirmations, "explorer_url": body.explorer_url, "review_note": body.review_note}
 
 @router.get("/payment-options")
 def payment_options():
+    enabled = os.getenv("PAYMENTS_ENABLED", "false").lower() == "true"
     options = []
     for asset, networks in NETWORKS.items():
         for network, wallet_env in networks.items():
-            options.append({"asset": asset, "network": network, "price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")) if asset == "USDT" else float(os.getenv("NATIVE_COIN_PRICE_USD", "80")), "configured": bool(os.getenv(wallet_env))})
-    return {"usdt_price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")), "native_coin_price_usd": float(os.getenv("NATIVE_COIN_PRICE_USD", "80")), "options": options, "verification": "manual_review",
+            options.append({"asset": asset, "network": network, "configured": enabled and bool(os.getenv(wallet_env))})
+    return {"monthly_price_usd": float(os.getenv("MONTHLY_PRICE_USD", "19")), "quarterly_price_usd": float(os.getenv("QUARTERLY_PRICE_USD", "49")), "options": options, "verification": "manual_review",
             "note": "Automatic blockchain verification is not enabled. Never trust screenshots; transaction hashes are reviewed before access is granted."}
 
 
