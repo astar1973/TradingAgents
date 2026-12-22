@@ -19,6 +19,14 @@ from xauusd_app.commerce import router as commerce_router, initialize_commerce, 
 
 app = FastAPI(title="ASTAR XAUUSD AI Analyst", version="0.2.0")
 os.makedirs("xauusd_app/static", exist_ok=True)
+
+# Protect the dashboard file itself: a plain StaticFiles mount would otherwise
+# let unauthenticated visitors bypass the protected "/" route.
+@app.get("/static/index.html", response_class=HTMLResponse)
+def protected_dashboard_file(user = Depends(require_access)):
+    with open("xauusd_app/static/index.html", encoding="utf-8") as f:
+        return f.read()
+
 app.mount("/static", StaticFiles(directory="xauusd_app/static"), name="static")
 app.include_router(commerce_router)
 
