@@ -1,6 +1,70 @@
 import unittest
+from datetime import datetime, timedelta, timezone
 
-from xauusd_app.commerce import NETWORKS, AMOUNT_ENV, Credentials, OrderRequest
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from xauusd_app.commerce import (Base, User, Entitlement, require_access, NETWORKS, AMOUNT_ENV, Credentials, OrderRequest)
+
+
+
+
+class PaidAccessEnforcementTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(bind=self.engine, expire_on_commit=False)
+        self.db = self.Session()
+        self.user = User(email="paid@example.com", password_hash="test-hash")
+        self.db.add(self.user)
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_registration_without_entitlement_does_not_grant_access(self):
+        with self.assertRaises(HTTPException) as raised:
+            require_access(user=self.user, db=self.db)
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_active_paid_entitlement_grants_access_until_expiry(self):
+        self.db.add(Entitlement(
+            user_id=self.user.id,
+            order_id="order-future",
+            product="xauusd-dashboard",
+            active=True,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+        ))
+        self.db.commit()
+        self.assertEqual(require_access(user=self.user, db=self.db).id, self.user.id)
+
+    def test_expired_or_missing_expiry_never_grants_access(self):
+        self.db.add(Entitlement(
+            user_id=self.user.id,
+            order_id="order-no-expiry",
+            product="xauusd-dashboard",
+            active=True,
+            expires_at=None,
+        ))
+        self.db.commit()
+        with self.assertRaises(HTTPException) as raised:
+            require_access(user=self.user, db=self.db)
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_expired_entitlement_does_not_grant_access(self):
+        self.db.add(Entitlement(
+            user_id=self.user.id,
+            order_id="order-expired",
+            product="xauusd-dashboard",
+            active=True,
+            expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        ))
+        self.db.commit()
+        with self.assertRaises(HTTPException) as raised:
+            require_access(user=self.user, db=self.db)
+        self.assertEqual(raised.exception.status_code, 403)
 
 
 class CommerceSchemaTests(unittest.TestCase):
