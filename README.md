@@ -69,9 +69,10 @@ uvicorn xauusd_app.main:app --reload --port 8080
 - Keep `AUTH_SECRET` and `ADMIN_API_KEY` private. Never commit secrets, seed phrases or private keys.
 - Use only verified wallet addresses and confirm the exact network before accepting any payment.
 - Current transaction review is administrator-mediated; it is **not automatic on-chain verification**.
+- **Database backup warning:** no Railway PostgreSQL backup was present at handover. A manual backup attempt was rejected because this Railway workspace does not include the Pro-only backup feature. Arrange and test an independent backup/restore process before storing real customer or payment data.
 - Before public sales, publish accurate seller/jurisdiction details, Terms, Privacy and Refund policies, and confirm applicable payment-provider and advertising rules.
 - The GitHub repository is public. Anyone can inspect and copy the source subject to the repository's license. Do not treat this public branch as a private distribution channel.
 
 ## Project status
 
-The production web service and PostgreSQL service were online at the last infrastructure check. The latest recorded Build and XAUUSD test workflows passed. This does not replace end-to-end testing of registration, subscription expiry, payment review, backups, and customer support before commercial launch.
+The production web service and PostgreSQL service were online at the last infrastructure check. The latest recorded Build and XAUUSD test workflows passed on the application commit. Handover documentation was updated afterward; those documentation-only commits did not trigger a new application deployment. This does not replace end-to-end testing of registration, subscription expiry, payment review, backups, and customer support before commercial launch.
