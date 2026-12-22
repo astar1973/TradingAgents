@@ -295,8 +295,10 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
     minimum_confirmations = int(os.getenv("MIN_PAYMENT_CONFIRMATIONS", "12"))
     if body.confirmations < minimum_confirmations:
         raise HTTPException(422, f"At least {minimum_confirmations} confirmations are required")
-    if not body.explorer_url.startswith(("https://", "http://")):
-        raise HTTPException(422, "A public block-explorer URL is required")
+    if not body.explorer_url.startswith("https://"):
+        raise HTTPException(422, "A secure public block-explorer URL is required")
+    if payment.tx_hash.lower() not in body.explorer_url.lower():
+        raise HTTPException(422, "Explorer URL must point to the exact submitted transaction hash")
     # This endpoint is a manual admin attestation, not automatic chain verification.
     # The administrator must independently inspect the explorer URL and confirm all fields.
     order.status = "paid"
