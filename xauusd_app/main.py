@@ -14,7 +14,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from xauusd_app.commerce import router as commerce_router, initialize_commerce
+from fastapi import Depends
+from xauusd_app.commerce import router as commerce_router, initialize_commerce, require_access
 
 app = FastAPI(title="ASTAR XAUUSD AI Analyst", version="0.2.0")
 os.makedirs("xauusd_app/static", exist_ok=True)
@@ -183,7 +184,7 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
             "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ BOS/CHOCH فقط در کندل عبور تازه از سطح ثبت می‌شود. تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."}
 
 @app.get("/", response_class=HTMLResponse)
-def home():
+def home(user = Depends(require_access)):
     with open("xauusd_app/static/index.html", encoding="utf-8") as f:
         return f.read()
 
@@ -197,7 +198,7 @@ def health():
     return {"status": "ok", "service": "xauusd-ai-analyst", "version": app.version}
 
 @app.get("/api/market")
-def market(interval: str = "5m"):
+def market(interval: str = "5m", user = Depends(require_access)):
     df = enrich(market_data(interval))
     if len(df) < 55:
         raise HTTPException(503, "Not enough candles for analysis")
@@ -230,7 +231,7 @@ def market(interval: str = "5m"):
             "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
 
 @app.get("/api/multi-timeframe")
-def multi_timeframe():
+def multi_timeframe(user = Depends(require_access)):
     results = []
     for tf in ["1m", "5m", "15m", "1h"]:
         data = enrich(market_data(tf))
