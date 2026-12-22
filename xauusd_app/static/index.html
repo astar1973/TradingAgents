@@ -32,7 +32,7 @@ const translations={"fa":{"ASTAR XAUUSD AI Analyst":"تحلیل‌گر هوشم�
    if(lang!=='en'){
     for(const [en,translated] of Object.entries(map)) value=value.split(en).join(translated);
    }
-   node.nodeValue=value;
+   if(node.nodeValue!==value)node.nodeValue=value;
   }
   document.querySelectorAll('input[placeholder]').forEach(el=>{
    if(!el.dataset.enPlaceholder)el.dataset.enPlaceholder=el.placeholder;
