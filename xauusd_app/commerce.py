@@ -130,7 +130,8 @@ def require_access(user: User = Depends(current_user), db: Session = Depends(get
         Entitlement.user_id == user.id,
         Entitlement.product == "xauusd-dashboard",
         Entitlement.active.is_(True),
-        or_(Entitlement.expires_at.is_(None), Entitlement.expires_at > now)
+        Entitlement.expires_at.is_not(None),
+        Entitlement.expires_at > now
     )).all()
     if not entitlements:
         raise HTTPException(403, "Paid dashboard access required or subscription expired")
@@ -204,7 +205,13 @@ def login(body: Credentials, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
-    entitlements = db.scalars(select(Entitlement).where(Entitlement.user_id == user.id, Entitlement.active.is_(True), or_(Entitlement.expires_at.is_(None), Entitlement.expires_at > now))).all()
+    entitlements = db.scalars(select(Entitlement).where(
+        Entitlement.user_id == user.id,
+        Entitlement.product == "xauusd-dashboard",
+        Entitlement.active.is_(True),
+        Entitlement.expires_at.is_not(None),
+        Entitlement.expires_at > now
+    )).all()
     return {"email": user.email, "access": [{"product": e.product, "active": e.active, "expires_at": e.expires_at.isoformat() if e.expires_at else None} for e in entitlements]}
 
 @router.post("/orders")
