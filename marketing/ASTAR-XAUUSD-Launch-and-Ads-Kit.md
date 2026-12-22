@@ -8,24 +8,41 @@
 **Core promise:** Bring common chart context into one dashboard. Do not promise profitable trades, winning signals or predictive accuracy.
 
 ### What the product actually includes
+
 - XAUUSD candlestick chart on M1, M5, M15 and H1.
+
 - EMA 20 / EMA 50 trend context.
+
 - RSI(14) momentum and ATR(14) volatility readings.
+
 - EMA-based multi-timeframe comparison.
+
 - Swing structure labels HH / HL / LH / LL.
+
 - Fresh-close BOS / CHOCH events, with confirmed pivots delayed by two candles.
+
 - Heuristic liquidity-sweep candidates.
+
 - Experimental candle-based FVG and Order Block candidates.
+
 - Nearby support/resistance estimates.
+
 - Source, last-candle timestamp and data-freshness notes.
+
 - Browser access after account activation and a customer guide download.
 
 ### What it does not include
+
 - No automated trading, broker connection, EA, order placement or trade management.
+
 - No verified backtest, verified win rate or performance history.
+
 - No guaranteed signals, profits, returns or predictive accuracy.
+
 - No source-code delivery.
+
 - No broker-specific feed guarantee. Current sources are third-party reference feeds and may differ from broker quotes.
+
 - FVG / OB / liquidity labels are simplified heuristics, not real order-book or institutional order-flow data.
 
 ## Primary landing-page headline
@@ -42,16 +59,19 @@ Destination: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/store
 ## Paid-ad copy options
 
 ### Ad A — Direct and clear
+
 **Headline:** A clearer view of your XAUUSD chart  
 **Body:** Track gold across M1, M5, M15 and H1 in one browser dashboard. Review EMA 20/50, RSI, ATR, market structure and experimental FVG / OB zones. Analysis tools only. No auto-trading and no profit promises.  
 **CTA:** Learn More
 
 ### Ad B — Workflow angle
+
 **Headline:** Stop jumping between chart panels  
 **Body:** Bring key XAUUSD context together: multi-timeframe EMA bias, RSI(14), ATR(14), HH/HL/LH/LL, BOS/CHOCH and candidate zones. Check the data source and candle freshness before you analyse.  
 **CTA:** View the Dashboard
 
 ### Ad C — Transparency angle
+
 **Headline:** XAUUSD analysis, without magic claims  
 **Body:** A practical gold-analysis dashboard for traders who want technical context, not guaranteed signals. Explore M1/M5/M15/H1, market structure and volatility in one place.  
 **CTA:** See How It Works
@@ -61,11 +81,17 @@ Destination: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/store
 Gold traders: bring your chart context together.
 
 ASTAR XAUUSD AI Analyst puts M1, M5, M15 and H1 technical context in one browser dashboard:
+
 - EMA 20 / EMA 50
+
 - RSI(14) and ATR(14)
+
 - Multi-timeframe EMA comparison
+
 - HH / HL / LH / LL structure labels
+
 - BOS / CHOCH events
+
 - Experimental FVG and Order Block candidates
 
 It is an analysis tool, not an auto-trading robot. No guaranteed signals or profits. Market data may differ from your broker.
@@ -124,18 +150,29 @@ Important: ASTAR does not execute trades or connect to your broker. Its market d
 ## Campaign setup recommendation
 
 Start with organic posts and a short product walkthrough. Do not spend on paid traffic until:
+
 1. Wallet addresses and exact payment amounts are configured and checkout has been tested end-to-end.
+
 2. Product price, access duration, refund policy and support contact are published.
+
 3. The legal seller identity and operating jurisdiction are accurate.
+
 4. The chosen ad platform confirms this category is eligible. Trading / financial-product ads can require platform-specific authorization, disclosures and geographic restrictions.
+
 5. Analytics and conversion measurement are tested.
 
 For a first paid test, use a small capped budget, one audience, one landing page and two honest creative variants. Measure qualified visits, account registrations and completed paid orders, not clicks alone. Do not scale until real purchase conversion and refund/support rates are known.
 
 ## Operational checklist before advertising publicly
+
 - Confirm product price and access duration.
+
 - Publish legal seller name, jurisdiction, contact email, Terms, Privacy Policy and Refund Policy.
+
 - Configure and test every accepted wallet/network pair.
+
 - Test order creation, transaction submission, independent blockchain review, approval, login and guide download.
+
 - Confirm the dashboard and guide work on mobile and desktop.
+
 - Keep claims limited to features that exist in the live product.
