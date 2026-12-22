@@ -193,12 +193,15 @@ def create_order(body: OrderRequest, user: User = Depends(current_user), db: Ses
     amount = os.getenv(AMOUNT_ENV[(asset, network)])
     if not wallet or not amount:
         raise HTTPException(503, f"Payments for {asset} on {network} are not configured yet")
-    order = Order(user_id=user.id, asset=asset, network=network, amount_due=amount, wallet_address=wallet)
+    price_usd = float(os.getenv("PRODUCT_PRICE_USD", "100"))
+    if price_usd <= 0:
+        raise HTTPException(503, "Product price is not configured correctly")
+    order = Order(user_id=user.id, price_usd=price_usd, asset=asset, network=network, amount_due=amount, wallet_address=wallet)
     db.add(order)
     db.flush()
     db.add(Payment(order_id=order.id))
     db.commit()
-    return {"order_id": order.id, "price_usd": 100, "asset": asset, "network": network,
+    return {"order_id": order.id, "price_usd": price_usd, "asset": asset, "network": network,
             "amount_due": amount, "wallet_address": wallet, "status": order.status,
             "warning": "Send only the exact asset on the selected network. Payment is not complete until the transaction is verified."}
 
@@ -263,7 +266,7 @@ def payment_options():
     for asset, networks in NETWORKS.items():
         for network, wallet_env in networks.items():
             options.append({"asset": asset, "network": network, "configured": bool(os.getenv(wallet_env) and os.getenv(AMOUNT_ENV[(asset, network)]))})
-    return {"price_usd": 100, "options": options, "verification": "manual_review",
+    return {"price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")), "options": options, "verification": "manual_review",
             "note": "Automatic blockchain verification is not enabled. Never trust screenshots; transaction hashes are reviewed before access is granted."}
 
 
