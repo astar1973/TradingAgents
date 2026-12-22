@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import yfinance as yf
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+app = FastAPI(title="XAUUSD AI Analyst", version="0.1.0")
+os.makedirs("xauusd_app/static", exist_ok=True)
+app.mount("/static", StaticFiles(directory="xauusd_app/static"), name="static")
+
+_cache: dict[str, tuple[float, pd.DataFrame]] = {}
+_tv_latest: dict[str, Any] | None = None
+
+INTERVALS = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "60m"}
+PERIODS = {"1m": "5d", "5m": "30d", "15m": "60d", "1h": "730d"}
+
+def market_data(interval: str) -> pd.DataFrame:
+    if interval not in INTERVALS:
+        raise HTTPException(400, "Unsupported interval")
+    cached = _cache.get(interval)
+    if cached and time.time() - cached[0] < 30:
+        return cached[1].copy()
+    try:
+        df = yf.download("XAUUSD=X", period=PERIODS[interval], interval=INTERVALS[interval],
+                         auto_adjust=True, progress=False, threads=False)
+        if df is None or df.empty:
+            raise ValueError("No market data returned")
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)
+        df = df.rename(columns={c: str(c).lower() for c in df.columns})
+        required = ["open", "high", "low", "close"]
+        if not all(c in df.columns for c in required):
+            raise ValueError("Market feed did not contain OHLC fields")
+        df = df[required + (["volume"] if "volume" in df.columns else [])].dropna()
+        _cache[interval] = (time.time(), df)
+        return df.copy()
+    except Exception as exc:
+        raise HTTPException(503, f"Market data unavailable: {exc}") from exc
+
+def enrich(df: pd.DataFrame) -> pd.DataFrame:
+    x = df.copy()
+    x["ema20"] = x.close.ewm(span=20, adjust=False).mean()
+    x["ema50"] = x.close.ewm(span=50, adjust=False).mean()
+    delta = x.close.diff()
+    gain, loss = delta.clip(lower=0), -delta.clip(upper=0)
+    avg_gain = gain.ewm(alpha=1/14, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1/14, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    x["rsi"] = (100 - 100 / (1 + rs)).fillna(50)
+    prev = x.close.shift(1)
+    tr = pd.concat([(x.high-x.low), (x.high-prev).abs(), (x.low-prev).abs()], axis=1).max(axis=1)
+    x["atr"] = tr.ewm(alpha=1/14, adjust=False).mean()
+    return x.dropna()
+
+def structure(x: pd.DataFrame) -> dict[str, Any]:
+    tail = x.tail(80)
+    highs = tail.high.to_numpy()
+    lows = tail.low.to_numpy()
+    swing_highs, swing_lows = [], []
+    for i in range(2, len(tail)-2):
+        if highs[i] == max(highs[i-2:i+3]):
+            swing_highs.append(float(highs[i]))
+        if lows[i] == min(lows[i-2:i+3]):
+            swing_lows.append(float(lows[i]))
+    return {"recent_swing_highs": swing_highs[-4:], "recent_swing_lows": swing_lows[-4:]}
+
+@app.get("/", response_class=HTMLResponse)
+def home():
+    with open("xauusd_app/static/index.html", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "xauusd-ai-analyst", "version": app.version}
+
+@app.get("/api/market")
+def market(interval: str = "5m"):
+    df = enrich(market_data(interval))
+    if len(df) < 55:
+        raise HTTPException(503, "Not enough candles for analysis")
+    rows = []
+    for idx, row in df.tail(240).iterrows():
+        rows.append({"time": int(pd.Timestamp(idx).timestamp()), "open": round(float(row.open), 3),
+                     "high": round(float(row.high), 3), "low": round(float(row.low), 3),
+                     "close": round(float(row.close), 3), "ema20": round(float(row.ema20), 3),
+                     "ema50": round(float(row.ema50), 3)})
+    last = df.iloc[-1]
+    bias = "صعودی" if last.close > last.ema20 > last.ema50 else "نزولی" if last.close < last.ema20 < last.ema50 else "خنثی / اصلاحی"
+    rsi = float(last.rsi)
+    momentum = "اشباع خرید" if rsi >= 70 else "اشباع فروش" if rsi <= 30 else "متعادل"
+    atr = float(last.atr)
+    levels = structure(df)
+    resistance = [v for v in levels["recent_swing_highs"] if v > float(last.close)]
+    support = [v for v in levels["recent_swing_lows"] if v < float(last.close)]
+    return {"symbol": "XAUUSD", "interval": interval, "source": "Yahoo Finance (XAUUSD=X)",
+            "price": round(float(last.close), 3), "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3),
+            "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
+            "nearest_resistance": min(resistance) if resistance else None,
+            "nearest_support": max(support) if support else None,
+            "structure": levels, "candles": rows,
+            "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
+
+class TVPayload(BaseModel):
+    symbol: str = "XAUUSD"
+    interval: str
+    time: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float | None = None
+
+@app.post("/api/tradingview/webhook")
+def tradingview_webhook(payload: TVPayload, x_webhook_secret: str | None = Header(default=None)):
+    secret = os.getenv("TV_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(503, "TradingView webhook is not configured")
+    if x_webhook_secret != secret:
+        raise HTTPException(401, "Invalid webhook secret")
+    global _tv_latest
+    _tv_latest = payload.model_dump()
+    return {"accepted": True, "symbol": payload.symbol, "interval": payload.interval}
+
+@app.get("/api/status")
+def status():
+    return {"market_feed": "Yahoo Finance XAUUSD=X", "tradingview_webhook_configured": bool(os.getenv("TV_WEBHOOK_SECRET")),
+            "tradingview_last_payload": _tv_latest}
