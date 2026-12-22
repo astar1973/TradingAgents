@@ -3,3 +3,7 @@ uvicorn[standard]==0.34.2
 yfinance==0.2.65
 pandas==2.2.3
 numpy==2.2.5
+SQLAlchemy==2.0.41
+psycopg[binary]==3.2.9
+pwdlib[argon2]==0.2.1
+PyJWT==2.10.1
