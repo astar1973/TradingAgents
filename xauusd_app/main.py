@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
 import time
+from datetime import timedelta
 from typing import Any
+from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
@@ -22,12 +25,44 @@ _tv_latest: dict[str, Any] | None = None
 INTERVALS = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "60m"}
 PERIODS = {"1m": "5d", "5m": "30d", "15m": "60d", "1h": "730d"}
 
+def fetch_biquote_ohlc(interval: str) -> pd.DataFrame:
+    """Fetch closed XAUUSD bars from the public Biquote MT5 reference feed."""
+    url = f"https://biquote.io/api/XAUUSD/ohlc?interval={interval}&limit=500"
+    request = Request(url, headers={"User-Agent": "XAUUSD-AI-Analyst/0.2"})
+    with urlopen(request, timeout=12) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    bars = payload.get("bars", [])
+    rows = []
+    for bar in bars:
+        if bar.get("isOpen", False):
+            continue
+        rows.append({
+            "time": pd.Timestamp(bar["openTime"]),
+            "open": float(bar["open"]), "high": float(bar["high"]),
+            "low": float(bar["low"]), "close": float(bar["close"]),
+            "volume": float(bar.get("tickVolume", bar.get("volume", 0)) or 0),
+        })
+    if len(rows) < 55:
+        raise ValueError(f"Biquote returned only {len(rows)} closed candles")
+    df = pd.DataFrame(rows).set_index("time").sort_index()
+    df.attrs["source"] = "Biquote XAUUSD (MT5 reference feed; not broker-specific Trendo prices)"
+    df.attrs["candle_status"] = "فقط کندل‌های بسته‌شده"
+    return df
+
+
 def market_data(interval: str) -> pd.DataFrame:
     if interval not in INTERVALS:
         raise HTTPException(400, "Unsupported interval")
     cached = _cache.get(interval)
-    if cached and time.time() - cached[0] < 30:
+    if cached and time.time() - cached[0] < 20:
         return cached[1].copy()
+    errors = []
+    try:
+        df = fetch_biquote_ohlc(interval)
+        _cache[interval] = (time.time(), df)
+        return df.copy()
+    except Exception as exc:
+        errors.append(f"Biquote: {exc}")
     try:
         df = yf.download("XAUUSD=X", period=PERIODS[interval], interval=INTERVALS[interval],
                          auto_adjust=True, progress=False, threads=False)
@@ -35,15 +70,18 @@ def market_data(interval: str) -> pd.DataFrame:
             raise ValueError("No market data returned")
         if isinstance(df.columns, pd.MultiIndex):
             df.columns = df.columns.get_level_values(0)
-        df = df.rename(columns={c: str(c).lower() for c in df.columns})
+        df = df.rename(columns={col: str(col).lower() for col in df.columns})
         required = ["open", "high", "low", "close"]
-        if not all(c in df.columns for c in required):
+        if not all(col in df.columns for col in required):
             raise ValueError("Market feed did not contain OHLC fields")
         df = df[required + (["volume"] if "volume" in df.columns else [])].dropna()
+        df.attrs["source"] = "Yahoo Finance XAUUSD=X (fallback; may be delayed)"
+        df.attrs["candle_status"] = "کندل آخر ممکن است هنوز در حال تشکیل باشد"
         _cache[interval] = (time.time(), df)
         return df.copy()
     except Exception as exc:
-        raise HTTPException(503, f"Market data unavailable: {exc}") from exc
+        errors.append(f"Yahoo Finance: {exc}")
+        raise HTTPException(503, "All market feeds unavailable: " + " | ".join(errors)) from exc
 
 def enrich(df: pd.DataFrame) -> pd.DataFrame:
     x = df.copy()
@@ -191,8 +229,13 @@ def market(interval: str = "5m"):
         candle_time = candle_time.tz_localize("UTC")
     else:
         candle_time = candle_time.tz_convert("UTC")
-    return {"symbol": "XAUUSD", "interval": interval, "source": "Yahoo Finance (XAUUSD=X)",
-            "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": "ممکن است هنوز در حال تشکیل باشد",
+    interval_seconds = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}[interval]
+    candle_close_time = candle_time + timedelta(seconds=interval_seconds)
+    candle_age = max(0, int(time.time() - candle_close_time.timestamp()))
+    freshness = "به‌روز" if candle_age <= interval_seconds * 2 else f"قدیمی؛ {candle_age} ثانیه از بسته‌شدن گذشته"
+    return {"symbol": "XAUUSD", "interval": interval, "source": df.attrs.get("source", "Unknown"),
+            "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": df.attrs.get("candle_status", "نامشخص"),
+            "data_freshness": freshness, "candle_age_seconds": candle_age,
             "price": round(float(last.close), 3), "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3),
             "bias": bias, "rsi": round(rsi, 1), "momentum": momentum, "atr": round(atr, 3),
             "nearest_resistance": min(resistance) if resistance else None,
@@ -241,5 +284,7 @@ def tradingview_webhook(payload: TVPayload, x_webhook_secret: str | None = Heade
 
 @app.get("/api/status")
 def status():
-    return {"market_feed": "Yahoo Finance XAUUSD=X", "tradingview_webhook_configured": bool(os.getenv("TV_WEBHOOK_SECRET")),
+    return {"market_feed": "Biquote XAUUSD MT5 reference feed with Yahoo Finance fallback",
+            "cached_intervals": list(_cache.keys()),
+            "tradingview_webhook_configured": bool(os.getenv("TV_WEBHOOK_SECRET")),
             "tradingview_last_payload": _tv_latest}
