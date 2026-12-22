@@ -5,6 +5,7 @@ import re
 import uuid
 import json
 import urllib.request
+import urllib.parse
 from decimal import Decimal, ROUND_UP
 from datetime import datetime, timedelta, timezone
 from typing import Generator
@@ -149,7 +150,8 @@ class Credentials(BaseModel):
 
 def verify_turnstile(token: str | None, request: Request) -> None:
     secret = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
-    if not secret:
+    site_key = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+    if not secret or not site_key:
         return
     if not token:
         raise HTTPException(422, "Complete the human verification challenge")
