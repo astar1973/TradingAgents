@@ -31,14 +31,16 @@ select,button{background:#1b2a40;color:#eef;border:1px solid var(--line);border-
   document.documentElement.dir=(lang==='fa'||lang==='ar')?'rtl':'ltr';
   document.body.dir=document.documentElement.dir;
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  let node;
-  while((node=walker.nextNode())){
-   if(node.parentElement&&['SCRIPT','STYLE'].includes(node.parentElement.tagName))continue;
-   if(!originals.has(node)) originals.set(node,node.nodeValue);
-   else if(rendered.has(node)&&node.nodeValue!==rendered.get(node)) originals.set(node,node.nodeValue);
-   const value=translateText(originals.get(node),lang);
-   if(node.nodeValue!==value)node.nodeValue=value;
-   rendered.set(node,value);
+  let node=walker.nextNode();
+  while(node){
+   if(!(node.parentElement&&['SCRIPT','STYLE'].includes(node.parentElement.tagName))){
+    if(!originals.has(node)) originals.set(node,node.nodeValue);
+    else if(rendered.has(node)&&node.nodeValue!==rendered.get(node)) originals.set(node,node.nodeValue);
+    const value=translateText(originals.get(node),lang);
+    if(node.nodeValue!==value)node.nodeValue=value;
+    rendered.set(node,value);
+   }
+   node=walker.nextNode();
   }
   document.querySelectorAll('input,button,select,[title],[aria-label]').forEach(el=>{
    attrs.forEach(attr=>{
