@@ -12,10 +12,10 @@ The interface supports English, Persian, Arabic and Turkish.
 
 ## Subscription plans
 
-| Plan       | Price  | Access period |
-| ---------- | -----: | ------------: |
-| Monthly    | USD 19 |        30 days |
-| Quarterly  | USD 49 |        90 days |
+| Plan      | Price | Access period |
+| --------- | -----: | ------------: |
+| Monthly   | USD 19 |       30 days |
+| Quarterly | USD 49 |       90 days |
 
 **Important:** Public checkout is currently disabled while payment verification and operational checks are completed. Do not send funds to any wallet based on this repository or an old screenshot. A transaction is not considered paid until an authorized administrator verifies it.
 
