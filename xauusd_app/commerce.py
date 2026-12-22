@@ -3,6 +3,9 @@ from __future__ import annotations
 import os
 import re
 import uuid
+import json
+import urllib.request
+from decimal import Decimal, ROUND_UP
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
@@ -190,12 +193,26 @@ def create_order(body: OrderRequest, user: User = Depends(current_user), db: Ses
         raise HTTPException(422, "Unsupported asset/network combination")
     wallet_env = NETWORKS[asset][network]
     wallet = os.getenv(wallet_env)
-    amount = os.getenv(AMOUNT_ENV[(asset, network)])
-    if not wallet or not amount:
+    if not wallet:
         raise HTTPException(503, f"Payments for {asset} on {network} are not configured yet")
-    price_usd = float(os.getenv("PRODUCT_PRICE_USD", "100"))
+    price_usd = float(os.getenv("PRODUCT_PRICE_USD", "100")) if asset == "USDT" else float(os.getenv("NATIVE_COIN_PRICE_USD", "80"))
     if price_usd <= 0:
         raise HTTPException(503, "Product price is not configured correctly")
+    if asset == "USDT":
+        amount = f"{price_usd:.2f}"
+    else:
+        symbol = f"{asset}USDT"
+        try:
+            request = urllib.request.Request(f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}", headers={"User-Agent": "ASTAR-XAUUSD-Commerce/1.0"})
+            with urllib.request.urlopen(request, timeout=6) as response:
+                market_price = Decimal(json.loads(response.read().decode("utf-8"))["price"])
+            if market_price <= 0:
+                raise ValueError("Invalid market price")
+            precision = 6 if asset == "TRX" else 8
+            quantum = Decimal("1").scaleb(-precision)
+            amount = str((Decimal(str(price_usd)) / market_price).quantize(quantum, rounding=ROUND_UP))
+        except Exception as exc:
+            raise HTTPException(503, f"Live {asset}/USDT quote is temporarily unavailable. Please try again.") from exc
     order = Order(user_id=user.id, price_usd=price_usd, asset=asset, network=network, amount_due=amount, wallet_address=wallet)
     db.add(order)
     db.flush()
@@ -265,8 +282,8 @@ def payment_options():
     options = []
     for asset, networks in NETWORKS.items():
         for network, wallet_env in networks.items():
-            options.append({"asset": asset, "network": network, "configured": bool(os.getenv(wallet_env) and os.getenv(AMOUNT_ENV[(asset, network)]))})
-    return {"price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")), "options": options, "verification": "manual_review",
+            options.append({"asset": asset, "network": network, "price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")) if asset == "USDT" else float(os.getenv("NATIVE_COIN_PRICE_USD", "80")), "configured": bool(os.getenv(wallet_env))})
+    return {"usdt_price_usd": float(os.getenv("PRODUCT_PRICE_USD", "100")), "native_coin_price_usd": float(os.getenv("NATIVE_COIN_PRICE_USD", "80")), "options": options, "verification": "manual_review",
             "note": "Automatic blockchain verification is not enabled. Never trust screenshots; transaction hashes are reviewed before access is granted."}
 
 
