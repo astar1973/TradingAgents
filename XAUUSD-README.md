@@ -1,44 +1,62 @@
-# XAUUSD AI Analyst
+# XAUUSD AI Analyst: Technical and Handover Notes
 
-A Persian-language, analysis-only XAUUSD dashboard.
+## Product scope
+
+A web-based, analysis-only dashboard for XAUUSD. It displays 1m, 5m, 15m and 1h charts and technical context. It does not connect to a broker for order execution and does not place trades.
 
 ## Market data
 
-- Primary: Biquote public XAUUSD OHLC endpoint, using its MT5 reference-feed aggregation.
-- Fallback: Yahoo Finance `XAUUSD=X`; it can be delayed, incomplete, unavailable, or different from broker quotes.
-- Biquote's API documents M1/M5/M15/H1 OHLC candles and marks the currently open candle with `isOpen`. This app excludes open candles from its calculations and chart.
-- The primary feed is a reference feed, **not the user's Trendo broker feed**. Broker-specific spread and quote differences must be checked before any operational use.
-- API responses expose source, latest candle timestamp, candle age and freshness. A stale feed must not be treated as a live signal.
+- Primary source: Biquote public XAUUSD OHLC endpoint.
+- Fallback: Yahoo Finance `XAUUSD=X`.
+- Third-party reference prices can differ from Trendo/TrendX broker quotes, spreads and candle construction.
+- The application exposes feed source and freshness metadata. Stale or unavailable data must not be interpreted as a live signal.
+- The primary feed excludes the currently open candle from calculations.
+- If all feeds fail, the API should report an unavailable-data response rather than inventing prices.
 
 ## Analysis
 
-- EMA20/EMA50, RSI(14), ATR(14)
+- EMA20 / EMA50, RSI(14), ATR(14).
 - Swing pivots with two left and two right candles; pivots are confirmed with a two-candle delay.
-- HH/HL/LH/LL labels, BOS/CHOCH only on a fresh close crossing a confirmed pivot, and heuristic liquidity sweeps.
-- FVG and order-block candidates are simple candle-based heuristics, not exchange order-book or institutional order-flow data.
+- HH / HL / LH / LL market-structure labels.
+- BOS / CHOCH based on confirmed pivots and candle closes.
+- Heuristic liquidity-sweep markers.
+- Candle-based FVG and Order Block candidates; these are not order-book or institutional order-flow data.
 - Multi-timeframe EMA context for 1m, 5m, 15m and 1h.
 
-## Commerce foundation
+## Subscription model
 
-- PostgreSQL persistence for users, orders, submitted transaction hashes and access entitlements.
-- Email/password registration and login, Argon2 password hashing and 24-hour signed JWT sessions.
-- Initial one-time price: USD 100.
-- Supported asset/network combinations: USDT (TRC20/ERC20/BEP20), TRX (TRON), ETH (Ethereum), BNB (BSC).
-- Wallet addresses and exact payment amounts are environment variables; no wallet address is hardcoded.
-- Customer submits a transaction hash; an administrator verifies it before paid status and dashboard access are granted.
-- Automatic blockchain verification and a third-party crypto gateway are NOT enabled yet. Do not accept public payments until payment verification, admin controls, legal requirements and refund handling are reviewed.
+- Monthly: USD 19 / 30 days.
+- Quarterly: USD 49 / 90 days.
+- Access is time-limited and expires according to the entitlement expiry timestamp.
+- Renewal extends from the later of the current expiry or the new activation time.
+- PostgreSQL stores users, orders, submitted transaction hashes, payment-review audit fields and access entitlements.
+- Passwords are hashed; authentication uses signed JWT sessions.
 
-Required app-service variables: DATABASE_URL, AUTH_SECRET, ADMIN_API_KEY, wallet variables WALLET_USDT_TRC20, WALLET_USDT_ERC20, WALLET_USDT_BEP20, WALLET_TRX_TRON, WALLET_ETH_ETHEREUM, WALLET_BNB_BSC and matching AMOUNT variables. Never store private keys or seed phrases.
+## Payment status and controls
 
-## Commerce routes
+- Public checkout is disabled pending end-to-end payment verification and operational approval.
+- Never accept payments while `PAYMENTS_ENABLED=false`.
+- The current administrator verification path is a manual review workflow. It is not an automated blockchain scanner or payment gateway.
+- Before enabling checkout, test: correct asset/network, recipient, amount, transaction hash, explorer URL, minimum confirmations, audit record creation, entitlement activation and 30/90-day expiry.
+- Do not expose `ADMIN_API_KEY`, `AUTH_SECRET`, database credentials, private keys or seed phrases.
+- Wallet addresses must be checked independently on the correct network before use.
 
-- /store customer storefront
-- /api/commerce/register, /api/commerce/login, /api/commerce/me, /api/commerce/orders
-- /api/commerce/orders/{id}/transaction
-- /api/commerce/admin/orders/{id}/verify (X-Admin-Key)
-- /api/commerce/payment-options
+## Relevant routes
 
-## Run locally
+- `GET /`: dashboard
+- `GET /store`: storefront
+- `GET /health`: health check
+- `GET /api/market?interval=1m|5m|15m|1h`
+- `GET /api/multi-timeframe`
+- `GET /api/status`
+- `POST /api/tradingview/webhook`
+- Commerce routes under `/api/commerce/`
+
+The TradingView webhook currently expects an `X-Webhook-Secret` header. TradingView alerts generally do not provide arbitrary custom headers, so this is not plug-and-play without adapting the webhook contract.
+
+## Local development
+
+Requires Python 3.11+.
 
 ```bash
 python -m venv .venv
@@ -47,23 +65,27 @@ pip install -r requirements.txt
 uvicorn xauusd_app.main:app --reload --port 8080
 ```
 
-## Endpoints
+## Production services
 
-- `GET /`: Persian dashboard
-- `GET /health`: health check
-- `GET /api/market?interval=1m|5m|15m|1h`: candles and technical context
-- `GET /api/multi-timeframe`: multi-timeframe EMA context
-- `GET /api/status`: feed configuration and cached intervals
-- `POST /api/tradingview/webhook`: optional webhook receiver
+- Railway project: ASTAR XAUUSD Analyst
+- Environment: production
+- Application service: xauusd-ai-analyst
+- Database: PostgreSQL
+- Store: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/store
+- Dashboard: https://xauusd-ai-analyst-production-e0920d1a.up.railway.app/static/index.html
 
-## TradingView webhook
+## Launch checklist
 
-Set `TV_WEBHOOK_SECRET` as a Railway variable. The receiver currently expects the secret in the `X-Webhook-Secret` header and records only the latest payload in process memory. TradingView alert webhooks generally do not let users set arbitrary request headers, so this endpoint is not yet a plug-and-play TradingView webhook. Do not put secrets in a public Pine script.
+1. Keep public checkout disabled until all payment tests pass.
+2. Confirm wallet addresses, networks, pricing conversion and confirmation thresholds.
+3. Verify administrator access and rotate secrets if they may have been exposed.
+4. Test signup, login, order creation, transaction submission, admin review, entitlement activation and expiry.
+5. Test database backup and restore.
+6. Publish real seller/jurisdiction information, Terms, Privacy and Refund policy.
+7. Confirm legal, tax, consumer-protection and advertising requirements for the actual seller location and target markets.
+8. Decide whether the repository should remain public. It is currently public, so the source is visible.
+9. Do not claim a verified win rate or market-beating performance without a reproducible backtest and forward test.
 
-## Limitations
+## Risk disclaimer
 
-- Biquote and Yahoo are third-party reference feeds, not Trendo broker data. No claim is made that their candles exactly match the user's broker.
-- Yahoo fallback can be delayed or fail. If all feeds fail, the API returns 503 rather than fabricating prices.
-- The latest completed candle is used for analysis; the current open candle is excluded from the primary feed.
-- No backtest, verified win rate, persistent signal history, authenticated access, or order execution is implemented.
-- This is not a trading bot and places no orders. Do not use it as the sole basis for a real-money trade.
+This software provides technical market information only, not personalized investment advice. It is not a trading bot and does not guarantee profits. Market-data feeds may be delayed or differ from broker quotes. Users remain responsible for verifying prices and managing their own risk.
