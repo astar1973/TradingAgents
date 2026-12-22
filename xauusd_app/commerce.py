@@ -129,6 +129,15 @@ class OrderRequest(BaseModel):
 class TxRequest(BaseModel):
     tx_hash: str = Field(min_length=20, max_length=180)
 
+class VerificationRequest(BaseModel):
+    asset: str = Field(min_length=2, max_length=12)
+    network: str = Field(min_length=2, max_length=20)
+    amount_received: str = Field(min_length=1, max_length=40)
+    confirmations: int = Field(ge=1, le=100000)
+    recipient_matches: bool
+    explorer_url: str = Field(min_length=12, max_length=500)
+    review_note: str = Field(min_length=5, max_length=500)
+
 NETWORKS = {
     "USDT": {"TRC20": "WALLET_USDT_TRC20", "ERC20": "WALLET_USDT_ERC20", "BEP20": "WALLET_USDT_BEP20"},
     "TRX": {"TRON": "WALLET_TRX_TRON"},
@@ -219,7 +228,7 @@ def list_orders(user: User = Depends(current_user), db: Session = Depends(get_db
              "amount_due": o.amount_due, "status": o.status, "created_at": o.created_at.isoformat()} for o in orders]
 
 @router.post("/admin/orders/{order_id}/verify")
-def verify_order(order_id: str, x_admin_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     expected = os.getenv("ADMIN_API_KEY")
     if not expected or not x_admin_key or not __import__("hmac").compare_digest(x_admin_key, expected):
         raise HTTPException(401, "Admin authorization required")
@@ -231,12 +240,22 @@ def verify_order(order_id: str, x_admin_key: str | None = Header(default=None), 
     payment = db.scalar(select(Payment).where(Payment.order_id == order.id))
     if not payment or not payment.tx_hash:
         raise HTTPException(409, "No transaction hash submitted")
+    if body.asset.upper() != order.asset or body.network.upper() != order.network:
+        raise HTTPException(422, "Verified asset/network does not match the order")
+    if body.amount_received.strip() != order.amount_due.strip():
+        raise HTTPException(422, "Verified amount does not match the order amount")
+    if not body.recipient_matches:
+        raise HTTPException(422, "Recipient address must be confirmed before activation")
+    if not body.explorer_url.startswith(("https://", "http://")):
+        raise HTTPException(422, "A public block-explorer URL is required")
+    # This endpoint is a manual admin attestation, not automatic chain verification.
+    # The administrator must independently inspect the explorer URL and confirm all fields.
     order.status = "paid"
     payment.status = "verified"
     if not db.scalar(select(Entitlement).where(Entitlement.order_id == order.id)):
         db.add(Entitlement(user_id=order.user_id, order_id=order.id))
     db.commit()
-    return {"order_id": order.id, "status": "paid", "access_activated": True}
+    return {"order_id": order.id, "status": "paid", "access_activated": True, "reviewed_asset": order.asset, "reviewed_network": order.network, "confirmations": body.confirmations, "explorer_url": body.explorer_url, "review_note": body.review_note}
 
 @router.get("/payment-options")
 def payment_options():
@@ -246,3 +265,13 @@ def payment_options():
             options.append({"asset": asset, "network": network, "configured": bool(os.getenv(wallet_env) and os.getenv(AMOUNT_ENV[(asset, network)]))})
     return {"price_usd": 100, "options": options, "verification": "manual_review",
             "note": "Automatic blockchain verification is not enabled. Never trust screenshots; transaction hashes are reviewed before access is granted."}
+
+
+@router.get("/guide")
+def download_product_guide(user: User = Depends(require_access)):
+    """Deliver the product guide only to customers with an active entitlement."""
+    from fastapi.responses import Response as FileResponse
+    guide = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASTAR XAUUSD AI Analyst - Product Guide</title><body style="font:16px/1.7 Arial,sans-serif;max-width:850px;margin:40px auto;padding:20px;color:#172033"><h1>ASTAR XAUUSD AI Analyst</h1><p><b>Customer product guide</b> · Version 1.0</p><h2>1. What this product is</h2><p>ASTAR is a browser-based XAUUSD market-analysis dashboard. It is not an automated trading robot and does not send orders to a broker.</p><h2>2. Timeframes</h2><p>Use M1 and M5 for short-term context, with M15 and H1 as higher-timeframe context. A lower-timeframe pattern should not be treated as confirmation when higher timeframes disagree.</p><h2>3. Indicators</h2><ul><li><b>EMA 20 / EMA 50:</b> a simple trend and momentum context, not a standalone entry rule.</li><li><b>RSI 14:</b> a momentum oscillator. Overbought or oversold readings can persist during strong trends.</li><li><b>ATR 14:</b> a volatility estimate, not a directional forecast.</li></ul><h2>4. Market structure</h2><p>HH/HL describe rising swing highs/lows; LH/LL describe falling swing highs/lows. BOS marks a break in the prevailing structure; CHOCH flags a possible change in character. Pivots require two candles on each side, so confirmation is delayed.</p><h2>5. FVG, Order Block and liquidity</h2><p>These are experimental candle-based candidate detections. They are not real order-flow measurements and must be independently validated with price action, context and risk controls.</p><h2>6. Data limitations</h2><p>Market prices come from third-party reference feeds and may differ from or lag behind your broker. Check the source, last candle timestamp and freshness indicators before interpreting the chart.</p><h2>7. Responsible use</h2><p>Do not trade solely because of one indicator, zone or dashboard label. Define invalidation and risk before entering a trade. Test on a demo account first. No win rate, return or profit is guaranteed.</p><h2>8. Support and security</h2><p>Never share your password, wallet private key or recovery phrase. ASTAR staff will never need your seed phrase. This guide is provided for educational use and is not financial advice.</p><hr><p>ASTAR XAUUSD AI Analyst · Online dashboard product</p></body></html>"""
+    return FileResponse(content=guide, media_type="text/html; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="ASTAR-XAUUSD-Product-Guide.html"',
+                                 "Cache-Control": "private, no-store"})
