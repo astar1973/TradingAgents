@@ -52,7 +52,9 @@ select,button{background:#1b2a40;color:#eef;border:1px solid var(--line);border-
   window.astarLanguage=lang;
   window.astarTranslate=(value)=>translateText(String(value),window.astarLanguage||'en');
  }
- const saved=localStorage.getItem('astar-language')||'en';
+ const queryLanguage=new URLSearchParams(window.location.search).get('lang');
+ const saved=['en','fa','ar','tr'].includes(queryLanguage)?queryLanguage:(localStorage.getItem('astar-language')||'en');
+ if(['en','fa','ar','tr'].includes(queryLanguage))localStorage.setItem('astar-language',queryLanguage);
  selector.addEventListener('change',()=>{localStorage.setItem('astar-language',selector.value);apply(selector.value)});
  const observer=new MutationObserver(()=>apply(selector.value));
  observer.observe(document.body,{childList:true,subtree:true,characterData:true});
