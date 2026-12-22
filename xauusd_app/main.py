@@ -49,7 +49,7 @@ def fetch_biquote_ohlc(interval: str) -> pd.DataFrame:
         raise ValueError(f"Biquote returned only {len(rows)} closed candles")
     df = pd.DataFrame(rows).set_index("time").sort_index()
     df.attrs["source"] = "Biquote XAUUSD (MT5 reference feed; not broker-specific Trendo prices)"
-    df.attrs["candle_status"] = "فقط کندل‌های بسته‌شده"
+    df.attrs["candle_status"] = "Closed candles only"
     return df
 
 def market_data(interval: str) -> pd.DataFrame:
@@ -79,7 +79,7 @@ def market_data(interval: str) -> pd.DataFrame:
             raise ValueError("Market feed did not contain OHLC fields")
         df = df[required + (["volume"] if "volume" in df.columns else [])].dropna()
         df.attrs["source"] = "Yahoo Finance XAUUSD=X (fallback; may be delayed)"
-        df.attrs["candle_status"] = "کندل آخر ممکن است هنوز در حال تشکیل باشد"
+        df.attrs["candle_status"] = "The latest candle may still be forming"
         _cache[interval] = (time.time(), df)
         return df.copy()
     except Exception as exc:
@@ -121,15 +121,15 @@ def detect_zones(x: pd.DataFrame) -> dict[str, Any]:
             elif float(prev.close) > float(prev.open) and float(impulse.close) < float(impulse.open):
                 obs.append({"type": "bearish_ob_candidate", "low": round(float(prev.low), 3), "high": round(float(prev.high), 3), "bar": i-1})
     return {"fvg": gaps[-5:], "order_block_candidates": obs[-5:],
-            "method_note": "تشخیص الگوریتمی ساده بر اساس کندل‌ها؛ نیازمند اعتبارسنجی و فیلتر ساختار بازار."}
+            "method_note": "Basic candle-based algorithmic detection; requires validation and market-structure filters."}
 
 def trend_label(x: pd.DataFrame) -> str:
     last = x.iloc[-1]
     if last.close > last.ema20 > last.ema50:
-        return "صعودی"
+        return "Bullish"
     if last.close < last.ema20 < last.ema50:
-        return "نزولی"
-    return "خنثی / اصلاحی"
+        return "Bearish"
+    return "Neutral / corrective"
 
 def structure(x: pd.DataFrame) -> dict[str, Any]:
     tail = x.tail(80)
@@ -155,7 +155,7 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
     def label_pair(points: list[dict[str, Any]], high_side: bool) -> list[dict[str, Any]]:
         selected, out = points[-4:], []
         for j, p in enumerate(selected):
-            label = "اولیه"
+            label = "Initial"
             if j > 0:
                 prev = selected[j-1]["price"]
                 label = ("HH" if p["price"] > prev else "LH") if high_side else ("HL" if p["price"] > prev else "LL")
@@ -167,21 +167,21 @@ def analyze_structure(x: pd.DataFrame) -> dict[str, Any]:
     high_points, low_points = piv_h[-4:], piv_l[-4:]
     up = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] > high_points[-2]["price"] and low_points[-1]["price"] > low_points[-2]["price"]
     down = len(high_points) >= 2 and len(low_points) >= 2 and high_points[-1]["price"] < high_points[-2]["price"] and low_points[-1]["price"] < low_points[-2]["price"]
-    prior_trend = "صعودی" if up else "نزولی" if down else "نامشخص"
-    event, event_level = "بدون شکست تازه", None
+    prior_trend = "Bullish" if up else "Bearish" if down else "Undetermined"
+    event, event_level = "No fresh break", None
     close, previous_close = float(last.close), float(tail.iloc[-2].close)
     if last_high and previous_close <= last_high["price"] and close > last_high["price"]:
-        event, event_level = ("BOS صعودی" if prior_trend != "نزولی" else "CHOCH صعودی"), round(last_high["price"], 3)
+        event, event_level = ("Bullish BOS" if prior_trend != "Bearish" else "Bullish CHOCH"), round(last_high["price"], 3)
     elif last_low and previous_close >= last_low["price"] and close < last_low["price"]:
-        event, event_level = ("BOS نزولی" if prior_trend != "صعودی" else "CHOCH نزولی"), round(last_low["price"], 3)
+        event, event_level = ("Bearish BOS" if prior_trend != "Bullish" else "Bearish CHOCH"), round(last_low["price"], 3)
     sweeps = []
     if last_high and float(last.high) > last_high["price"] and close < last_high["price"]:
-        sweeps.append({"type": "sweep_buy_side", "level": round(last_high["price"], 3), "note": "سایه بالای سقف و بسته‌شدن زیر آن"})
+        sweeps.append({"type": "sweep_buy_side", "level": round(last_high["price"], 3), "note": "Wick above the high, close back below it"})
     if last_low and float(last.low) < last_low["price"] and close > last_low["price"]:
-        sweeps.append({"type": "sweep_sell_side", "level": round(last_low["price"], 3), "note": "سایه زیر کف و بسته‌شدن بالای آن"})
+        sweeps.append({"type": "sweep_sell_side", "level": round(last_low["price"], 3), "note": "Wick below the low, close back above it"})
     return {"trend_from_swings": prior_trend, "swing_highs": label_pair(piv_h, True), "swing_lows": label_pair(piv_l, False),
             "latest_structure_event": event, "break_level": event_level, "liquidity_sweeps": sweeps,
-            "method_note": "پیوت با ۲ کندل چپ و ۲ کندل راست تایید می‌شود؛ BOS/CHOCH فقط در کندل عبور تازه از سطح ثبت می‌شود. تشخیص آموزشی است و به‌تنهایی سیگنال ورود نیست."}
+            "method_note": "Pivots are confirmed with two candles on each side. BOS/CHOCH is recorded only on a fresh close through the level. This is educational detection, not an entry signal by itself."}
 
 @app.get("/", response_class=HTMLResponse)
 def home(user = Depends(require_access)):
@@ -209,7 +209,7 @@ def market(interval: str = "5m", user = Depends(require_access)):
                      "close": round(float(row.close), 3), "ema20": round(float(row.ema20), 3),
                      "ema50": round(float(row.ema50), 3)})
     last = df.iloc[-1]
-    bias = "صعودی" if last.close > last.ema20 > last.ema50 else "نزولی" if last.close < last.ema20 < last.ema50 else "خنثی / اصلاحی"
+    bias = "Bullish" if last.close > last.ema20 > last.ema50 else "Bearish" if last.close < last.ema20 < last.ema50 else "Neutral / corrective"
     rsi, atr = float(last.rsi), float(last.atr)
     levels = structure(df)
     resistance = [v for v in levels["recent_swing_highs"] if v > float(last.close)]
@@ -219,16 +219,16 @@ def market(interval: str = "5m", user = Depends(require_access)):
     interval_seconds = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600}[interval]
     candle_close_time = candle_time + timedelta(seconds=interval_seconds)
     candle_age = max(0, int(time.time() - candle_close_time.timestamp()))
-    freshness = "به‌روز" if candle_age <= interval_seconds * 2 else f"قدیمی؛ {candle_age} ثانیه از بسته‌شدن گذشته"
+    freshness = "Fresh" if candle_age <= interval_seconds * 2 else f"Stale; {candle_age} seconds since candle close"
     return {"symbol": "XAUUSD", "interval": interval, "source": df.attrs.get("source", "Unknown"),
-            "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": df.attrs.get("candle_status", "نامشخص"),
+            "last_candle_time_utc": candle_time.isoformat(), "latest_candle_status": df.attrs.get("candle_status", "Undetermined"),
             "data_freshness": freshness, "candle_age_seconds": candle_age, "price": round(float(last.close), 3),
             "change_pct": round(float((last.close/df.close.iloc[-2]-1)*100), 3), "bias": bias,
-            "rsi": round(rsi, 1), "momentum": "اشباع خرید" if rsi >= 70 else "اشباع فروش" if rsi <= 30 else "متعادل",
+            "rsi": round(rsi, 1), "momentum": "Overbought" if rsi >= 70 else "Oversold" if rsi <= 30 else "Neutral",
             "atr": round(atr, 3), "nearest_resistance": min(resistance) if resistance else None,
             "nearest_support": max(support) if support else None, "structure": levels,
             "market_structure": analyze_structure(df), "zones": detect_zones(df), "candles": rows,
-            "note": "تحلیل آموزشی بر پایه داده دریافتی؛ سیگنال قطعی یا توصیه معامله نیست."}
+            "note": "Educational analysis based on received data; not a definitive signal or trading recommendation."}
 
 @app.get("/api/multi-timeframe")
 def multi_timeframe(user = Depends(require_access)):
@@ -236,16 +236,16 @@ def multi_timeframe(user = Depends(require_access)):
     for tf in ["1m", "5m", "15m", "1h"]:
         data = enrich(market_data(tf))
         if len(data) < 55:
-            results.append({"interval": tf, "bias": "داده ناکافی", "price": None, "rsi": None})
+            results.append({"interval": tf, "bias": "Insufficient data", "price": None, "rsi": None})
             continue
         last = data.iloc[-1]
         results.append({"interval": tf, "bias": trend_label(data), "price": round(float(last.close), 3),
                         "rsi": round(float(last.rsi), 1), "atr": round(float(last.atr), 3)})
-    usable = [v for v in results if v["bias"] in ["صعودی", "نزولی"]]
-    ups, downs = sum(v["bias"] == "صعودی" for v in usable), sum(v["bias"] == "نزولی" for v in usable)
-    consensus = "صعودی" if ups >= 3 else "نزولی" if downs >= 3 else "ترکیبی / بدون همگرایی"
+    usable = [v for v in results if v["bias"] in ["Bullish", "Bearish"]]
+    ups, downs = sum(v["bias"] == "Bullish" for v in usable), sum(v["bias"] == "Bearish" for v in usable)
+    consensus = "Bullish" if ups >= 3 else "Bearish" if downs >= 3 else "Mixed / no confluence"
     return {"timeframes": results, "consensus": consensus,
-            "note": "همگرایی صرفاً بر اساس EMA20/EMA50 است و به‌تنهایی سیگنال ورود محسوب نمی‌شود."}
+            "note": "Confluence is based only on EMA20/EMA50 and is not an entry signal by itself."}
 
 class TVPayload(BaseModel):
     symbol: str = "XAUUSD"
