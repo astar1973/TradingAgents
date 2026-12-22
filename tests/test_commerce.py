@@ -24,8 +24,11 @@ class CommerceSchemaTests(unittest.TestCase):
             Credentials(email="user@example.com", password="short")
 
     def test_order_request_accepts_asset_and_network(self):
-        request = OrderRequest(asset="USDT", network="TRC20")
-        self.assertEqual((request.asset, request.network), ("USDT", "TRC20"))
+        request = OrderRequest(asset="USDT", network="TRC20", plan="quarterly")
+        self.assertEqual((request.asset, request.network, request.plan), ("USDT", "TRC20", "quarterly"))
+
+    def test_default_order_plan_is_monthly(self):
+        self.assertEqual(OrderRequest(asset="USDT", network="TRC20").plan, "monthly")
 
 
 if __name__ == "__main__":
