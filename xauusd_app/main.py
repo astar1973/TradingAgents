@@ -9,7 +9,6 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -64,6 +63,7 @@ def market_data(interval: str) -> pd.DataFrame:
     except Exception as exc:
         errors.append(f"Biquote: {exc}")
     try:
+        import yfinance as yf
         df = yf.download("XAUUSD=X", period=PERIODS[interval], interval=INTERVALS[interval],
                          auto_adjust=True, progress=False, threads=False)
         if df is None or df.empty:
