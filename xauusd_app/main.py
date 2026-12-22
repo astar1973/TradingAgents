@@ -201,6 +201,13 @@ def store():
     with open("xauusd_app/static/store.html", encoding="utf-8") as f:
         return f.read()
 
+@app.get("/admin", response_class=HTMLResponse)
+def admin_review_page():
+    # The page contains no order data or credentials. Every review POST is
+    # independently protected by the X-Admin-Key check in the commerce API.
+    with open("xauusd_app/static/admin.html", encoding="utf-8") as f:
+        return f.read()
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "xauusd-ai-analyst", "version": app.version}
