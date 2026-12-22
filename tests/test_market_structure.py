@@ -7,7 +7,7 @@ class StructureEventTests(unittest.TestCase):
     def make_frame(self, last_close: float):
         import pandas as pd
         rows = []
-        # A confirmed high pivot at index 5 (unique high), then price consolidates below it.
+        # A confirmed high pivot (unique high), then price consolidates below it.
         highs = [10, 11, 12, 14, 12, 11, 12, 11, 10, 11, 10, 11, 10, 11, 10]
         lows  = [8,  9,  9, 10,  9,  8,  9,  8,  7,  8,  7,  8,  7,  8,  7]
         closes= [9, 10, 11, 13, 11, 10, 11, 10,  9, 10,  9, 10,  9, 10, last_close]
