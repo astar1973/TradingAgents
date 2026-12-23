@@ -99,6 +99,7 @@
 <section class="card hidden" id="login-panel"><h2>Sign in</h2>
 <label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" placeholder="name@example.com">
 <label for="login-password">Password</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" data-target="login-password" aria-label="Show password">Show</button></div>
+<div id="register-captcha" class="captcha-slot" aria-live="polite">Human verification protection is being configured.</div>
 <div id="login-captcha" class="captcha-slot" aria-live="polite">Human verification protection is being configured.</div>
 <button type="button" id="login">Sign in</button><p class="muted" id="login-msg" aria-live="polite"></p></section>
 <section class="card hidden" id="buy"><h2>2. Choose a payment method</h2><div class="notice">Monthly: $19 for 30 days · Quarterly: $49 for 90 days. TRX / ETH / BNB amounts are calculated at the live quote when the order is created. Always verify the asset and network.</div><div class="row"><div><label for="plan">Subscription</label><select id="plan"><option value="monthly">Monthly · 30 days · $19</option><option value="quarterly">Quarterly · 90 days · $49</option></select></div><div><label for="asset">Asset</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div><div><label for="network">Network</label><select id="network"></select></div></div><p id="payment-status" class="muted">Checking available payment methods...</p><button type="button" id="create" disabled>Create order</button><p id="order-error" class="muted" role="alert"></p><section id="order" class="payment-details hidden" aria-labelledby="payment-details-heading">
@@ -116,7 +117,9 @@
 </section>
 <p class="muted">Until a payment gateway and automatic blockchain verification are integrated, payments are reviewed manually. Screenshots are not accepted as proof of payment. Never enter card details, wallet private keys, or recovery phrases here.</p>
 </main><script>
-let token='', currentOrder='', captchaToken='', captchaWidgetId=null;
+let token='', currentOrder='';
+const captchaTokens={register:'',login:''};
+const captchaWidgetIds={register:null,login:null};
 const $=id=>document.getElementById(id);
 let availableMethods=[];
 function setNetworks(){
@@ -167,7 +170,7 @@ $('register').onclick=async()=>{
   if(password.length<12){$('register-msg').textContent='Password must contain at least 12 characters.';return;}
   if(password!==confirmation){$('register-msg').textContent='The passwords do not match.';return;}
   try{
-    signedIn(await api('/register','POST',{email,password}));
+    signedIn(await api('/register','POST',{email,password,captcha_token:captchaTokens.register||null}));
     $('register-msg').textContent='Account created successfully.';
   }catch(e){
     if(e.message==='Email already registered'){
@@ -176,13 +179,18 @@ $('register').onclick=async()=>{
       showAuthMode('login');
       $('login-msg').textContent='An account already exists for this email. Enter your password to sign in.';
     }else $('register-msg').textContent=e.message;
-  }
+  }finally{resetCaptcha('register');}
 };
 $('login').onclick=async()=>{
-  try{signedIn(await api('/login','POST',{email:$('login-email').value.trim(),password:$('login-password').value,captcha_token:captchaToken||null}));}
+  try{signedIn(await api('/login','POST',{email:$('login-email').value.trim(),password:$('login-password').value,captcha_token:captchaTokens.login||null}));}
   catch(e){$('login-msg').textContent=e.message;}
-  finally{if(window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId);}}
+  finally{resetCaptcha('login');}
 };
+function resetCaptcha(mode){
+  captchaTokens[mode]='';
+  const id=captchaWidgetIds[mode];
+  if(window.turnstile&&id!==null) window.turnstile.reset(id);
+}
 async function copyPaymentValue(fieldId, successMessage){
   const field=$(fieldId);
   const value=field.value;
@@ -267,17 +275,22 @@ $('orders').onclick=refreshAccount;
       captchaScript.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
       captchaScript.async=true;captchaScript.defer=true;
       captchaScript.onload=()=>{
-        captchaWidgetId=window.turnstile.render('#login-captcha',{
-          sitekey:security.turnstile_site_key,
-          callback:value=>{captchaToken=value;$('login').disabled=false;},
-          'expired-callback':()=>{captchaToken='';$('login').disabled=true;},
-          'error-callback':()=>{captchaToken='';$('login-msg').textContent='Human verification could not load. Refresh and try again.';}
-        });
+        for(const mode of ['register','login']){
+          const button=$(mode);
+          button.disabled=true;
+          captchaWidgetIds[mode]=window.turnstile.render('#'+mode+'-captcha',{
+            sitekey:security.turnstile_site_key,
+            callback:value=>{captchaTokens[mode]=value;button.disabled=false;},
+            'expired-callback':()=>{captchaTokens[mode]='';button.disabled=true;},
+            'error-callback':()=>{captchaTokens[mode]='';button.disabled=true;$(mode+'-msg').textContent='Human verification could not load. Refresh and try again.';}
+          });
+        }
       };
       $('login').disabled=true;
       document.head.appendChild(captchaScript);
     }else{
-      $('login-captcha').textContent='CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.';
+      $('register-captcha').textContent='CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.';
+    $('login-captcha').textContent='CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.';
     }
     const d=await fetch('/api/commerce/payment-options').then(r=>r.json());
     availableMethods=d.options.filter(x=>x.configured);
