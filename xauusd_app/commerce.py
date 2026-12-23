@@ -153,6 +153,8 @@ def verify_turnstile(token: str | None, request: Request) -> None:
     secret = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
     site_key = os.getenv("TURNSTILE_SITE_KEY", "").strip()
     if not secret or not site_key:
+        if os.getenv("TURNSTILE_REQUIRED", "false").strip().lower() == "true":
+            raise HTTPException(503, "Human verification is required but Turnstile is not configured. Please try again later.")
         return
     if not token:
         raise HTTPException(422, "Complete the human verification challenge")

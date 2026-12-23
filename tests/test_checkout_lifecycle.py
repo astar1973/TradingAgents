@@ -122,6 +122,15 @@ class CheckoutLifecycleTests(unittest.TestCase):
             ends = sorted(e.expires_at for e in db.scalars(select(commerce.Entitlement)).all())
             self.assertEqual(ends[1] - ends[0], timedelta(days=90))
 
+    def test_turnstile_required_fails_closed_when_keys_are_missing(self):
+        with patch.dict(os.environ, {"TURNSTILE_REQUIRED": "true",
+                                     "TURNSTILE_SECRET_KEY": "",
+                                     "TURNSTILE_SITE_KEY": ""}):
+            response = self.client.post("/api/commerce/register", json={
+                "email": "blocked@example.com", "password": "test-password-123"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Turnstile is not configured", response.json()["detail"])
+
     def test_closed_checkout_still_allows_existing_order_submission(self):
         order = self.order()
         with patch.dict(os.environ, {"PAYMENTS_ENABLED": "false"}):
