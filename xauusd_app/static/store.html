@@ -9,6 +9,7 @@
 .password-field{display:flex;gap:8px;align-items:stretch}.password-field input{min-width:0;flex:1}.password-toggle{width:auto;min-width:76px;margin:0;background:#263850;border:1px solid #536783;padding:10px}
 .captcha-slot{margin:14px 0;padding:12px;border:1px dashed #536783;border-radius:9px;color:var(--muted);font-size:13px;line-height:1.7}
 #register-msg,#login-msg{min-height:24px}.auth-switch button{margin-top:0}
+.payment-details{margin-top:20px;padding:18px;border:1px solid #536783;border-radius:12px;background:#0d1828}.payment-details h3{margin:0 0 8px;color:var(--gold)}.payment-network{font-weight:bold;font-size:16px;line-height:1.6}.payment-copy-row{display:flex;gap:8px;align-items:stretch}.payment-copy-row input,.payment-copy-row textarea{flex:1;min-width:0;width:100%;margin:0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#1b2a40;color:#fff;font:inherit;font-family:monospace;font-size:14px;direction:ltr;text-align:left!important;user-select:all;resize:none;overflow-wrap:anywhere}.payment-copy-row button{width:auto;flex-shrink:0;margin:0;padding:10px 12px;background:#263850;border:1px solid #536783}.payment-copy-row button:focus-visible{outline:2px solid var(--gold)}.payment-copy-status{min-height:24px;margin:6px 0 0;color:var(--green)}@media(max-width:480px){.payment-details{padding:12px}.payment-copy-row{flex-direction:column}.payment-copy-row button{width:100%}}
 </style></head><body><main class="wrap">
 <style>.language-picker{display:inline-flex;align-items:center;gap:7px;margin:8px 0;color:var(--muted);font-size:13px}.language-picker select{width:auto;min-width:132px;padding:8px}html[dir="rtl"] body{text-align:right}html[dir="rtl"] .language-picker{flex-direction:row-reverse}html[dir="rtl"] input,html[dir="rtl"] select{text-align:right}</style>
 <div class="language-picker"><label for="site-language" style="display:inline;margin:0">Language / زبان</label><select id="site-language" aria-label="Select language"><option value="en">English</option><option value="fa">فارسی</option><option value="ar">العربية</option><option value="tr">Türkçe</option></select></div>
@@ -20,13 +21,18 @@
   ar:{"Account":"الحساب","Create account":"إنشاء حساب","Sign in":"تسجيل الدخول","Create your account":"إنشاء حسابك","Email":"البريد الإلكتروني","Password (at least 12 characters)":"كلمة المرور (12 حرفاً على الأقل)","Confirm password":"تأكيد كلمة المرور","Password":"كلمة المرور","Show":"إظهار","Hide":"إخفاء","Human verification protection is being configured.":"يجري إعداد التحقق البشري.","Password must contain at least 12 characters.":"يجب أن تتكون كلمة المرور من 12 حرفاً على الأقل.","The passwords do not match.":"كلمتا المرور غير متطابقتين.","Account created successfully.":"تم إنشاء الحساب بنجاح.","This email already has an account. Sign in with your existing password.":"هذا البريد مسجل بالفعل. سجّل الدخول بكلمة المرور الحالية.","An account already exists for this email. Enter your password to sign in.":"يوجد حساب لهذا البريد. أدخل كلمة المرور لتسجيل الدخول.","Email or password is incorrect":"البريد الإلكتروني أو كلمة المرور غير صحيحة.","CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.":"لم يتم تفعيل CAPTCHA بعد. يجب إعداد مفاتيح Cloudflare Turnstile.","Human verification could not load. Refresh and try again.":"تعذر تحميل التحقق. حدّث الصفحة وحاول مجدداً."},
   tr:{"Account":"Hesap","Create account":"Hesap oluştur","Sign in":"Giriş yap","Create your account":"Hesabınızı oluşturun","Email":"E-posta","Password (at least 12 characters)":"Şifre (en az 12 karakter)","Confirm password":"Şifreyi doğrula","Password":"Şifre","Show":"Göster","Hide":"Gizle","Human verification protection is being configured.":"İnsan doğrulaması yapılandırılıyor.","Password must contain at least 12 characters.":"Şifre en az 12 karakter içermelidir.","The passwords do not match.":"Şifreler eşleşmiyor.","Account created successfully.":"Hesap başarıyla oluşturuldu.","This email already has an account. Sign in with your existing password.":"Bu e-posta zaten kayıtlı. Mevcut şifrenizle giriş yapın.","An account already exists for this email. Enter your password to sign in.":"Bu e-posta için hesap var. Giriş yapmak için şifrenizi girin.","Email or password is incorrect":"E-posta veya şifre hatalı.","CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.":"CAPTCHA henüz etkin değil. Cloudflare Turnstile anahtarları yapılandırılmalıdır.","Human verification could not load. Refresh and try again.":"İnsan doğrulaması yüklenemedi. Sayfayı yenileyip tekrar deneyin."}
  };
+ const paymentTranslations={
+  fa:{"Payment details":"جزئیات پرداخت","Exact amount to send":"مبلغ دقیق قابل انتقال","Destination wallet address":"آدرس کیف پول مقصد","Copy amount":"کپی مبلغ","Copy wallet address":"کپی آدرس کیف پول","Amount copied.":"مبلغ کپی شد.","Wallet address copied.":"آدرس کیف پول کپی شد.","Copy unavailable. Select and copy the value manually.":"کپی خودکار ممکن نیست. مقدار را انتخاب و دستی کپی کنید.","Send only the displayed asset on the displayed network. Do not send funds a second time if you already paid. Submit the transaction hash.":"فقط ارز و شبکه نمایش‌داده‌شده را استفاده کنید. اگر قبلاً پرداخت کرده‌اید دوباره وجه ارسال نکنید؛ هش تراکنش را ثبت کنید.","Order ID:":"شناسه سفارش:","Resume order / submit transaction":"باز کردن سفارش / ثبت تراکنش"},
+  ar:{"Payment details":"تفاصيل الدفع","Exact amount to send":"المبلغ الدقيق للإرسال","Destination wallet address":"عنوان محفظة الاستلام","Copy amount":"نسخ المبلغ","Copy wallet address":"نسخ عنوان المحفظة","Amount copied.":"تم نسخ المبلغ.","Wallet address copied.":"تم نسخ عنوان المحفظة.","Copy unavailable. Select and copy the value manually.":"النسخ غير متاح؛ حدد القيمة وانسخها يدوياً.","Send only the displayed asset on the displayed network. Do not send funds a second time if you already paid. Submit the transaction hash.":"أرسل العملة المعروضة فقط على الشبكة المعروضة. لا ترسل الأموال مرة أخرى إذا سبق الدفع؛ أرسل معرّف المعاملة.","Order ID:":"رقم الطلب:","Resume order / submit transaction":"استئناف الطلب / إرسال المعاملة"},
+  tr:{"Payment details":"Ödeme ayrıntıları","Exact amount to send":"Gönderilecek kesin tutar","Destination wallet address":"Alıcı cüzdan adresi","Copy amount":"Tutarı kopyala","Copy wallet address":"Cüzdan adresini kopyala","Amount copied.":"Tutar kopyalandı.","Wallet address copied.":"Cüzdan adresi kopyalandı.","Copy unavailable. Select and copy the value manually.":"Kopyalama kullanılamıyor. Değeri seçip elle kopyalayın.","Send only the displayed asset on the displayed network. Do not send funds a second time if you already paid. Submit the transaction hash.":"Yalnızca gösterilen varlığı gösterilen ağda gönderin. Ödeme yaptıysanız tekrar göndermeyin; işlem karmasını iletin.","Order ID:":"Sipariş numarası:","Resume order / submit transaction":"Siparişe devam et / işlemi gönder"}
+ };
  const selector=document.getElementById('site-language');
  if(!selector)return;
  const originals=new WeakMap(), rendered=new WeakMap();
  const attrs=['placeholder','title','aria-label'];
  function translateText(input,lang){
   if(lang==='en'||!dictionaries[lang])return input;
-  const dict={...(dictionaries[lang]||{}),...(authTranslations[lang]||{})};
+  const dict={...(dictionaries[lang]||{}),...(authTranslations[lang]||{}),...(paymentTranslations[lang]||{})};
   let out=input;
   for(const key of Object.keys(dict).sort((a,b)=>b.length-a.length)) out=out.split(key).join(dict[key]);
   return out;
@@ -95,7 +101,16 @@
 <label for="login-password">Password</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" data-target="login-password" aria-label="Show password">Show</button></div>
 <div id="login-captcha" class="captcha-slot" aria-live="polite">Human verification protection is being configured.</div>
 <button type="button" id="login">Sign in</button><p class="muted" id="login-msg" aria-live="polite"></p></section>
-<section class="card hidden" id="buy"><h2>2. Choose a payment method</h2><div class="notice">Monthly: $19 for 30 days · Quarterly: $49 for 90 days. TRX / ETH / BNB amounts are calculated at the live quote when the order is created. Always verify the asset and network.</div><div class="row"><div><label for="plan">Subscription</label><select id="plan"><option value="monthly">Monthly · 30 days · $19</option><option value="quarterly">Quarterly · 90 days · $49</option></select></div><div><label for="asset">Asset</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div><div><label for="network">Network</label><select id="network"></select></div></div><p id="payment-status" class="muted">Checking available payment methods...</p><button type="button" id="create" disabled>Create order</button><div id="order" class="result muted"></div></section>
+<section class="card hidden" id="buy"><h2>2. Choose a payment method</h2><div class="notice">Monthly: $19 for 30 days · Quarterly: $49 for 90 days. TRX / ETH / BNB amounts are calculated at the live quote when the order is created. Always verify the asset and network.</div><div class="row"><div><label for="plan">Subscription</label><select id="plan"><option value="monthly">Monthly · 30 days · $19</option><option value="quarterly">Quarterly · 90 days · $49</option></select></div><div><label for="asset">Asset</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div><div><label for="network">Network</label><select id="network"></select></div></div><p id="payment-status" class="muted">Checking available payment methods...</p><button type="button" id="create" disabled>Create order</button><p id="order-error" class="muted" role="alert"></p><section id="order" class="payment-details hidden" aria-labelledby="payment-details-heading">
+<h3 id="payment-details-heading">Payment details</h3>
+<p id="order-summary" class="muted"></p>
+<div class="payment-network"><span>Network</span>: <bdi id="payment-network" dir="ltr"></bdi></div>
+<label for="payment-amount">Exact amount to send</label><div class="payment-copy-row"><input id="payment-amount" type="text" dir="ltr" readonly autocomplete="off" spellcheck="false"><button type="button" id="copy-amount">Copy amount</button></div>
+<p id="payment-asset" dir="ltr" class="muted"></p>
+<label for="payment-wallet">Destination wallet address</label><div class="payment-copy-row"><textarea id="payment-wallet" rows="2" dir="ltr" readonly autocomplete="off" spellcheck="false" autocapitalize="off"></textarea><button type="button" id="copy-wallet">Copy wallet address</button></div>
+<p class="payment-copy-status" id="copy-status" role="status" aria-live="polite"></p>
+<p class="notice">Send only the displayed asset on the displayed network. Do not send funds a second time if you already paid. Submit the transaction hash.</p>
+</section></section>
 <section class="card hidden" id="tx"><h2>3. Submit transaction</h2><p class="muted">After sending the payment, enter the transaction hash (Tx Hash). Access is activated only after the transaction has been reviewed.</p><label for="txhash">Transaction hash</label><input id="txhash" placeholder="Transaction hash"><button type="button" id="submitTx">Submit transaction</button><p id="txmsg" class="muted"></p></section>
 <section class="card hidden" id="account"><h2>Account and purchase status</h2><p id="accountmsg" class="muted"></p><button type="button" id="orders">Refresh orders</button><div id="orderlist" class="muted"></div><a id="dashboard" href="/" class="hidden good">Open XAUUSD analysis dashboard</a><p><a id="guide" href="/api/commerce/guide" class="hidden good" download>Download the ASTAR product guide</a></p></section>
 </section>
@@ -168,12 +183,35 @@ $('login').onclick=async()=>{
   catch(e){$('login-msg').textContent=e.message;}
   finally{if(window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId);}}
 };
+async function copyPaymentValue(fieldId, successMessage){
+  const field=$(fieldId);
+  const value=field.value;
+  if(!value)return;
+  let copied=false;
+  try{
+    await navigator.clipboard.writeText(value);
+    copied=true;
+  }catch{
+    field.focus();field.select();
+    try{copied=document.execCommand('copy');}catch{copied=false;}
+  }
+  $('copy-status').textContent=copied?successMessage:'Copy unavailable. Select and copy the value manually.';
+}
+$('copy-amount').onclick=()=>copyPaymentValue('payment-amount','Amount copied.');
+$('copy-wallet').onclick=()=>copyPaymentValue('payment-wallet','Wallet address copied.');
 function resumeOrder(d){
   currentOrder=d.order_id;
   $('tx').classList.remove('hidden');
   $('txhash').value='';
   $('txmsg').textContent='';
-  $('order').textContent='Order ID: '+d.order_id+' | Plan: '+d.plan+' ('+d.duration_days+' days) | Price: $'+d.price_usd+' | Amount due: '+d.amount_due+' '+d.asset+' | Network: '+d.network+' | Wallet: '+d.wallet_address+'. Do not send funds a second time if you already paid. Submit the transaction hash.';
+  $('order-error').textContent='';
+  $('copy-status').textContent='';
+  $('order-summary').textContent='Order ID: '+d.order_id+' | '+d.plan+' ('+d.duration_days+' days) | $'+d.price_usd;
+  $('payment-network').textContent=d.asset+' / '+d.network;
+  $('payment-amount').value=String(d.amount_due);
+  $('payment-asset').textContent=d.asset;
+  $('payment-wallet').value=String(d.wallet_address);
+  $('order').classList.remove('hidden');
   $('order').scrollIntoView({behavior:'smooth',block:'center'});
 }
 $('create').onclick=async()=>{
@@ -181,7 +219,7 @@ $('create').onclick=async()=>{
     const d=await api('/orders','POST',{asset:$('asset').value,network:$('network').value,plan:$('plan').value});
     resumeOrder(d);
     refreshAccount();
-  }catch(e){$('order').textContent=e.message;}
+  }catch(e){$('order-error').textContent=e.message;}
 };
 $('submitTx').onclick=async()=>{
   if(!currentOrder){$('txmsg').textContent='Create an order first.';return;}
