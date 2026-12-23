@@ -151,6 +151,7 @@ function showAuthMode(mode){
   $('show-login').classList.toggle('active',!registering);
   $('register-msg').textContent='';
   $('login-msg').textContent='';
+  if(window.turnstile) renderCaptcha(mode);
 }
 $('show-register').onclick=()=>showAuthMode('register');
 $('show-login').onclick=()=>showAuthMode('login');
@@ -186,6 +187,17 @@ $('login').onclick=async()=>{
   catch(e){$('login-msg').textContent=e.message;}
   finally{resetCaptcha('login');}
 };
+function renderCaptcha(mode){
+  if(!window.turnstile||captchaWidgetIds[mode]!==null) return;
+  const button=$(mode);
+  button.disabled=true;
+  captchaWidgetIds[mode]=window.turnstile.render('#'+mode+'-captcha',{
+    sitekey:window.astarTurnstileSiteKey,
+    callback:value=>{captchaTokens[mode]=value;button.disabled=false;},
+    'expired-callback':()=>{captchaTokens[mode]='';button.disabled=true;},
+    'error-callback':()=>{captchaTokens[mode]='';button.disabled=true;$(mode+'-msg').textContent='Human verification could not load. Refresh and try again.';}
+  });
+}
 function resetCaptcha(mode){
   captchaTokens[mode]='';
   const id=captchaWidgetIds[mode];
@@ -270,23 +282,17 @@ $('orders').onclick=refreshAccount;
   try{
     const security=await fetch('/api/commerce/security-config').then(r=>r.json());
     if(security.captcha_required&&security.turnstile_site_key){
+      window.astarTurnstileSiteKey=security.turnstile_site_key;
+      $('register-captcha').textContent='';
       $('login-captcha').textContent='';
       const captchaScript=document.createElement('script');
       captchaScript.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
       captchaScript.async=true;captchaScript.defer=true;
       captchaScript.onload=()=>{
-        for(const mode of ['register','login']){
-          const button=$(mode);
-          button.disabled=true;
-          captchaWidgetIds[mode]=window.turnstile.render('#'+mode+'-captcha',{
-            sitekey:security.turnstile_site_key,
-            callback:value=>{captchaTokens[mode]=value;button.disabled=false;},
-            'expired-callback':()=>{captchaTokens[mode]='';button.disabled=true;},
-            'error-callback':()=>{captchaTokens[mode]='';button.disabled=true;$(mode+'-msg').textContent='Human verification could not load. Refresh and try again.';}
-          });
-        }
+        $('register').disabled=true;
+        $('login').disabled=true;
+        renderCaptcha('register');
       };
-      $('login').disabled=true;
       document.head.appendChild(captchaScript);
     }else{
       $('register-captcha').textContent='CAPTCHA is not active yet. The site owner must configure Cloudflare Turnstile keys.';
