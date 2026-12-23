@@ -95,4 +95,3 @@ No PostgreSQL backups were listed at handover. A manual backup attempt was rejec
 ## Risk disclaimer
 
 This software provides technical market information only, not personalized investment advice. It is not a trading bot and does not guarantee profits. Market-data feeds may be delayed or differ from broker quotes. Users remain responsible for verifying prices and managing their own risk.
-
