@@ -20,6 +20,9 @@ input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);borde
 <h1>ASTAR XAUUSD · Payment review</h1>
 <p class="warning">Administrator tool. Review the transaction directly on the correct public block explorer before approving. Confirm the recipient, asset, network, exact amount and final confirmations. Never approve from a screenshot alone.</p>
 <label for="key">Admin API key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your private admin key">
+<button id="load" type="button">Load pending payments</button>
+<label for="pending">Select an order awaiting review</label><select id="pending"><option value="">Load pending payments first</option></select>
+<div id="details" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></div>
 <label for="order">Order ID</label><input id="order" autocomplete="off" placeholder="Order UUID">
 <div class="grid">
 <div><label for="asset">Asset</label><select id="asset"><option>USDT</option><option>TRX</option><option>ETH</option><option>BNB</option></select></div>
@@ -37,6 +40,38 @@ input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);borde
 </section></main>
 <script>
 const $=id=>document.getElementById(id);
+let pendingOrders=[];
+async function loadPending(){
+ const key=$("key").value;
+ if(!key){$("result").textContent="Enter your admin key first.";return;}
+ $("load").disabled=true;
+ try{
+   const response=await fetch("/api/commerce/admin/orders",{headers:{"X-Admin-Key":key},cache:"no-store"});
+   const data=await response.json();
+   if(!response.ok) throw Error(data.detail||"Could not load orders");
+   pendingOrders=data;
+   $("pending").replaceChildren(new Option(data.length?"Select an order":"No payments awaiting review",""));
+   for(const o of data) $("pending").add(new Option(o.order_id+" | "+o.asset+"/"+o.network+" | "+o.amount_due,o.order_id));
+   $("result").textContent=data.length+" payment(s) awaiting review.";
+ }catch(error){$("result").textContent="Could not load payments: "+error.message;}
+ finally{$("load").disabled=false;}
+}
+$("load").onclick=loadPending;
+$("pending").onchange=()=>{
+ const o=pendingOrders.find(x=>x.order_id===$("pending").value);
+ if(!o){$("details").textContent="";return;}
+ $("order").value=o.order_id;
+ $("asset").value=o.asset;
+ $("network").value=o.network;
+ $("amount").value="";
+ $("recipient").checked=false;
+ $("explorer").value="";
+ $("note").value="";
+ $("confirmations").value="";
+ const hash=o.tx_hash.replace(/^0x/i,"");
+ const displayHash=["ERC20","BEP20","ETHEREUM","BSC"].includes(o.network)?"0x"+hash:hash;
+ $("details").textContent="Expected amount: "+o.amount_due+" "+o.asset+" ("+o.network+")\nRecipient: "+o.wallet_address+"\nSubmitted transaction hash: "+displayHash+"\nOrder created: "+o.created_at+"\nVerify each value independently on the correct explorer. Check that the transfer occurred after the order was created.";
+};
 $("submit").addEventListener("click",async()=>{
  const order=$("order").value.trim(),key=$("key").value;
  if(!key||!order){$("result").textContent="Admin key and Order ID are required.";return;}
@@ -47,6 +82,7 @@ $("submit").addEventListener("click",async()=>{
   const response=await fetch("/api/commerce/admin/orders/"+encodeURIComponent(order)+"/verify",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify(body)});
   const data=await response.json();
   $("result").textContent=response.ok?JSON.stringify(data,null,2):"Review rejected ("+response.status+"): "+(data.detail||"Unknown error");
+  if(response.ok){$("pending").value="";$("details").textContent="";$("recipient").checked=false;}
  }catch(error){$("result").textContent="Request failed: "+error.message;}
  finally{$("submit").disabled=false;}
 });

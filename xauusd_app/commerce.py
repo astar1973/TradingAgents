@@ -6,7 +6,7 @@ import uuid
 import json
 import urllib.request
 import urllib.parse
-from decimal import Decimal, ROUND_UP
+from decimal import Decimal, InvalidOperation, ROUND_UP
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
@@ -14,7 +14,8 @@ import jwt
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select, text, or_
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine, select, text, or_, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 router = APIRouter(prefix="/api/commerce", tags=["commerce"])
@@ -192,6 +193,30 @@ class VerificationRequest(BaseModel):
     explorer_url: str = Field(min_length=12, max_length=500)
     review_note: str = Field(min_length=5, max_length=500)
 
+def canonical_tx_hash(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("0x"):
+        value = value[2:]
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise HTTPException(422, "Enter a valid 64-character hexadecimal transaction hash")
+    return value
+
+def matching_tx_hash(value: str):
+    # Older records may include an EVM 0x prefix or uppercase letters.
+    return func.lower(Payment.tx_hash).in_([value, "0x" + value])
+
+def require_admin(x_admin_key: str | None = Header(default=None)):
+    expected = os.getenv("ADMIN_API_KEY")
+    if not expected or not x_admin_key or not __import__("hmac").compare_digest(x_admin_key, expected):
+        raise HTTPException(401, "Admin authorization required")
+
+def amounts_match(received: str, due: str) -> bool:
+    try:
+        actual, expected = Decimal(received.strip()), Decimal(due.strip())
+        return actual.is_finite() and expected.is_finite() and actual > 0 and actual == expected
+    except (InvalidOperation, ValueError):
+        return False
+
 NETWORKS = {
     "USDT": {"TRC20": "WALLET_USDT_TRC20", "ERC20": "WALLET_USDT_ERC20", "BEP20": "WALLET_USDT_BEP20"},
     "TRX": {"TRON": "WALLET_TRX_TRON"},
@@ -296,7 +321,7 @@ def create_order(body: OrderRequest, user: User = Depends(current_user), db: Ses
 
 @router.post("/orders/{order_id}/transaction")
 def submit_transaction(order_id: str, body: TxRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    order = db.get(Order, order_id)
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if not order or order.user_id != user.id:
         raise HTTPException(404, "Order not found")
     if order.status == "paid":
@@ -304,27 +329,43 @@ def submit_transaction(order_id: str, body: TxRequest, user: User = Depends(curr
     payment = db.scalar(select(Payment).where(Payment.order_id == order.id))
     if not payment:
         raise HTTPException(404, "Payment record not found")
-    if db.scalar(select(Payment).where(Payment.tx_hash == body.tx_hash.strip())):
+    normalized_hash = canonical_tx_hash(body.tx_hash)
+    if payment.tx_hash and payment.tx_hash.strip().lower().removeprefix("0x") == normalized_hash:
+        return {"order_id": order.id, "status": order.status, "message": "Transaction already submitted for review."}
+    if db.scalar(select(Payment).where(matching_tx_hash(normalized_hash))):
         raise HTTPException(409, "Transaction hash already submitted")
-    payment.tx_hash = body.tx_hash.strip()
+    payment.tx_hash = normalized_hash
     payment.status = "submitted_for_review"
     payment.submitted_at = datetime.now(timezone.utc)
     order.status = "under_review"
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Transaction hash already submitted")
     return {"order_id": order.id, "status": order.status, "message": "Transaction submitted. Access is not activated until verification."}
 
 @router.get("/orders")
 def list_orders(user: User = Depends(current_user), db: Session = Depends(get_db)):
     orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc())).all()
     return [{"order_id": o.id, "plan": o.plan, "duration_days": 30 if o.plan == "monthly" else 90, "price_usd": o.price_usd, "asset": o.asset, "network": o.network,
-             "amount_due": o.amount_due, "status": o.status, "created_at": o.created_at.isoformat()} for o in orders]
+             "amount_due": o.amount_due, "wallet_address": o.wallet_address, "status": o.status, "created_at": o.created_at.isoformat()} for o in orders]
+
+@router.get("/admin/orders")
+def pending_orders(_admin=Depends(require_admin), db: Session = Depends(get_db)):
+    rows = db.execute(select(Order, Payment).join(Payment, Payment.order_id == Order.id)
+                      .where(Order.status == "under_review", Payment.tx_hash.is_not(None))
+                      .order_by(Payment.submitted_at.asc()).limit(100)).all()
+    return [{"order_id": o.id, "asset": o.asset, "network": o.network, "plan": o.plan,
+             "amount_due": o.amount_due, "wallet_address": o.wallet_address,
+             "tx_hash": p.tx_hash, "created_at": o.created_at.isoformat(),
+             "submitted_at": p.submitted_at.isoformat() if p.submitted_at else None}
+            for o, p in rows]
 
 @router.post("/admin/orders/{order_id}/verify")
 def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | None = Header(default=None), db: Session = Depends(get_db)):
-    expected = os.getenv("ADMIN_API_KEY")
-    if not expected or not x_admin_key or not __import__("hmac").compare_digest(x_admin_key, expected):
-        raise HTTPException(401, "Admin authorization required")
-    order = db.get(Order, order_id)
+    require_admin(x_admin_key)
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if not order:
         raise HTTPException(404, "Order not found")
     if order.status == "paid":
@@ -334,7 +375,7 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
         raise HTTPException(409, "No transaction hash submitted")
     if body.asset.upper() != order.asset or body.network.upper() != order.network:
         raise HTTPException(422, "Verified asset/network does not match the order")
-    if body.amount_received.strip() != order.amount_due.strip():
+    if not amounts_match(body.amount_received, order.amount_due):
         raise HTTPException(422, "Verified amount does not match the order amount")
     if not body.recipient_matches:
         raise HTTPException(422, "Recipient address must be confirmed before activation")
@@ -343,8 +384,12 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
         raise HTTPException(422, f"At least {minimum_confirmations} confirmations are required")
     if not body.explorer_url.startswith("https://"):
         raise HTTPException(422, "A secure public block-explorer URL is required")
-    if payment.tx_hash.lower() not in body.explorer_url.lower():
+    normalized_hash = canonical_tx_hash(payment.tx_hash)
+    if normalized_hash not in body.explorer_url.lower():
         raise HTTPException(422, "Explorer URL must point to the exact submitted transaction hash")
+    if db.scalar(select(Payment).where(Payment.id != payment.id,
+                                      matching_tx_hash(normalized_hash), Payment.status == "verified")):
+        raise HTTPException(409, "Transaction has already been verified for another order")
     # This endpoint is a manual admin attestation, not automatic chain verification.
     # The administrator must independently inspect the explorer URL and confirm all fields.
     order.status = "paid"
@@ -355,6 +400,8 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
     payment.explorer_url = body.explorer_url.strip()
     payment.confirmations = body.confirmations
     if not db.scalar(select(Entitlement).where(Entitlement.order_id == order.id)):
+        # Serialize renewals for the same customer to prevent lost subscription time.
+        db.scalar(select(User).where(User.id == order.user_id).with_for_update())
         now = datetime.now(timezone.utc)
         duration_days = 30 if order.plan == "monthly" else 90
         existing = db.scalars(select(Entitlement).where(
@@ -364,7 +411,8 @@ def verify_order(order_id: str, body: VerificationRequest, x_admin_key: str | No
             Entitlement.expires_at.is_not(None),
             Entitlement.expires_at > now
         )).all()
-        base_expiry = max((e.expires_at for e in existing if e.expires_at), default=now)
+        base_expiry = max((e.expires_at if e.expires_at.tzinfo else e.expires_at.replace(tzinfo=timezone.utc)
+                           for e in existing if e.expires_at), default=now)
         db.add(Entitlement(user_id=order.user_id, order_id=order.id,
                            created_at=now, expires_at=base_expiry + timedelta(days=duration_days)))
     db.commit()
@@ -419,3 +467,4 @@ def download_product_guide(user: User = Depends(require_access)):
     return FileResponse(content=guide, media_type="text/html; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="ASTAR-XAUUSD-Product-Guide.html"',
                                  "Cache-Control": "private, no-store"})
+

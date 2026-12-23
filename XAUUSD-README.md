@@ -34,9 +34,11 @@ A web-based, analysis-only dashboard for XAUUSD. It displays 1m, 5m, 15m and 1h 
 
 ## Payment status and controls
 
-- Public checkout is disabled pending end-to-end payment verification and operational approval.
+- Public checkout is controlled by `PAYMENTS_ENABLED`. Do not assume it is disabled: confirm the live payment-options endpoint and keep it disabled until the operational launch checklist is satisfied.
 - Never accept payments while `PAYMENTS_ENABLED=false`.
 - The current administrator verification path is a manual review workflow. It is not an automated blockchain scanner or payment gateway.
+- Use `/admin` with the private admin key to list pending reviews and independently inspect each transaction. The customer can resume an awaiting-payment order from the account order list after returning to the site.
+- Local checkout tests simulate order submission, duplicate hashes, manual attestation, entitlement activation and renewal with an isolated database. They do not prove receipt of real blockchain funds or wallet ownership.
 - Before enabling checkout, test: correct asset/network, recipient, amount, transaction hash, explorer URL, minimum confirmations, audit record creation, entitlement activation and 30/90-day expiry.
 - Do not expose `ADMIN_API_KEY`, `AUTH_SECRET`, database credentials, private keys or seed phrases.
 - Wallet addresses must be checked independently on the correct network before use.
@@ -93,3 +95,4 @@ No PostgreSQL backups were listed at handover. A manual backup attempt was rejec
 ## Risk disclaimer
 
 This software provides technical market information only, not personalized investment advice. It is not a trading bot and does not guarantee profits. Market-data feeds may be delayed or differ from broker quotes. Users remain responsible for verifying prices and managing their own risk.
+

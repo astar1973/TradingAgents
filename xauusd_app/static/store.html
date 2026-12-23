@@ -168,12 +168,19 @@ $('login').onclick=async()=>{
   catch(e){$('login-msg').textContent=e.message;}
   finally{if(window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId);}}
 };
+function resumeOrder(d){
+  currentOrder=d.order_id;
+  $('tx').classList.remove('hidden');
+  $('txhash').value='';
+  $('txmsg').textContent='';
+  $('order').textContent='Order ID: '+d.order_id+' | Plan: '+d.plan+' ('+d.duration_days+' days) | Price: $'+d.price_usd+' | Amount due: '+d.amount_due+' '+d.asset+' | Network: '+d.network+' | Wallet: '+d.wallet_address+'. Do not send funds a second time if you already paid. Submit the transaction hash.';
+  $('order').scrollIntoView({behavior:'smooth',block:'center'});
+}
 $('create').onclick=async()=>{
   try{
     const d=await api('/orders','POST',{asset:$('asset').value,network:$('network').value,plan:$('plan').value});
-    currentOrder=d.order_id;
-    $('tx').classList.remove('hidden');
-    $('order').textContent='Order ID: '+d.order_id+' | Plan: '+d.plan+' ('+d.duration_days+' days) | Price: $'+d.price_usd+' | Amount due: '+d.amount_due+' '+d.asset+' | Network: '+d.network+' | Wallet: '+d.wallet_address+'. '+d.warning;
+    resumeOrder(d);
+    refreshAccount();
   }catch(e){$('order').textContent=e.message;}
 };
 $('submitTx').onclick=async()=>{
@@ -191,7 +198,25 @@ async function refreshAccount(){
     $('accountmsg').textContent='Dashboard access: '+(me.access.length?'Active':'Not active')+(expiryList.length?' | Expires: '+new Date(expiryList[expiryList.length-1]).toLocaleDateString():'');
     $('dashboard').classList.toggle('hidden',!me.access.length);
     $('guide').classList.toggle('hidden',!me.access.length);
-    $('orderlist').textContent=orders.map(o=>'Order '+o.order_id+' | '+o.plan+' | $'+o.price_usd+' | '+o.asset+'/'+o.network+' | '+({awaiting_payment:'Awaiting payment',under_review:'Under review',paid:'Paid',rejected:'Rejected'}[o.status]||o.status)).join('\n')||'You have no orders yet';
+    const list=$('orderlist');
+    list.replaceChildren();
+    if(!orders.length) list.textContent='You have no orders yet';
+    for(const o of orders){
+      const item=document.createElement('div');
+      item.className='result';
+      item.style.padding='12px 0';
+      const summary=document.createElement('div');
+      summary.textContent='Order '+o.order_id+' | '+o.plan+' | $'+o.price_usd+' | '+o.asset+'/'+o.network+' | '+({awaiting_payment:'Awaiting payment',under_review:'Under review',paid:'Paid',rejected:'Rejected'}[o.status]||o.status);
+      item.append(summary);
+      if(o.status==='awaiting_payment' && o.wallet_address){
+        const resume=document.createElement('button');
+        resume.type='button';
+        resume.textContent='Resume order / submit transaction';
+        resume.onclick=()=>resumeOrder(o);
+        item.append(resume);
+      }
+      list.append(item);
+    }
   }catch(e){$('accountmsg').textContent=e.message;}
 }
 $('orders').onclick=refreshAccount;

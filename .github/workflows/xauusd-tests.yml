@@ -2,9 +2,9 @@ name: XAUUSD tests
 
 on:
   push:
-    branches: [xauusd-ai-analyst, xauusd-commerce]
+    branches: [xauusd-ai-analyst, xauusd-commerce, xauusd-checkout-hardening]
   pull_request:
-    branches: [xauusd-ai-analyst]
+    branches: [xauusd-ai-analyst, xauusd-commerce]
 
 jobs:
   unit-tests:
@@ -14,5 +14,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt httpx==0.28.1
       - run: python -m unittest discover -s tests -v
+
