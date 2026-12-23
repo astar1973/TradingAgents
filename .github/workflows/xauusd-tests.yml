@@ -2,7 +2,7 @@ name: XAUUSD tests
 
 on:
   push:
-    branches: [xauusd-ai-analyst, xauusd-commerce, xauusd-checkout-hardening]
+    branches: [xauusd-ai-analyst, xauusd-commerce, xauusd-checkout-hardening, security/turnstile-register-login]
   pull_request:
     branches: [xauusd-ai-analyst, xauusd-commerce]
 
